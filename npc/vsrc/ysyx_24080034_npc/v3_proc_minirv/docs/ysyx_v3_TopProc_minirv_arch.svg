@@ -1,0 +1,333 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1050" viewBox="0 0 1800 1050">
+  <!-- minirv single-cycle processor, NPC v3 (ysyx_v3_TopProc_minirv). Diagram rev 3, 2026-12-06.
+       Source of truth: ../top/ysyx_v3_TopProc_minirv.sv and the submodules it instantiates.
+       Single-cycle, no pipeline: the only clocked state is PC (1), GPR write port (2), data RAM write port (3). -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1e3a8a"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
+    </marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#047857"/>
+    </marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .ulbl { font-size: 13px; font-weight: 700; }
+      .bname { font-size: 15px; font-weight: 700; }
+      .bmod { font-size: 10.5px; fill: #4b5563; }
+      .bnote { font-size: 11px; fill: #374151; }
+      .port { font-size: 10.5px; fill: #374151; }
+      .pin { font-size: 12px; font-weight: 700; fill: #111827; }
+      .sig { font-size: 11px; fill: #1e3a8a; }
+      .csig { font-size: 11px; fill: #c2410c; }
+      .ksig { font-size: 11px; fill: #047857; }
+      .rsig { font-size: 11px; fill: #475569; }
+      .note { font-size: 12px; fill: #374151; }
+      .th { font-size: 12px; font-weight: 700; }
+      .td { font-size: 11.5px; }
+      .blk { fill: #ffffff; stroke: #1f2937; stroke-width: 1.6; }
+      .reg { fill: #fffbeb; stroke: #111827; stroke-width: 2.2; }
+      .clkpin { fill: #ffffff; stroke: #111827; stroke-width: 1.6; }
+      .w { stroke: #1e3a8a; stroke-width: 1.8; fill: none; marker-end: url(#a); }
+      .wn { stroke: #1e3a8a; stroke-width: 1.8; fill: none; }
+      .c { stroke: #c2410c; stroke-width: 1.4; stroke-dasharray: 6 3; fill: none; marker-end: url(#ac); }
+      .cn { stroke: #c2410c; stroke-width: 1.4; stroke-dasharray: 6 3; fill: none; }
+      .g { stroke: #6d28d9; stroke-width: 1.5; stroke-dasharray: 3 3; fill: none; marker-end: url(#ag); }
+      .k { stroke: #047857; stroke-width: 1.6; fill: none; marker-end: url(#ak); }
+      .kn { stroke: #047857; stroke-width: 1.6; fill: none; }
+      .r { stroke: #64748b; stroke-width: 1.3; stroke-dasharray: 2 3; fill: none; marker-end: url(#ar); }
+      .rn { stroke: #64748b; stroke-width: 1.3; stroke-dasharray: 2 3; fill: none; }
+      .dot { fill: #1e3a8a; }
+      .kdot { fill: #047857; }
+      .rdot { fill: #64748b; }
+      .tag { font-size: 12px; font-weight: 700; fill: #b45309; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1800" height="1050" fill="#ffffff"/>
+
+  <!-- ================= Title ================= -->
+  <text class="title" x="20" y="34">minirv 单周期处理器架构图 — ysyx_v3_TopProc_minirv</text>
+  <text class="sub" x="20" y="56">NPC v3 · add / addi / lui / lw / lbu / sw / sb / jalr（+ ebreak 结束仿真）· 单周期，无流水线 · 图 rev 3 · 2026-12-06 · 依据 top/ysyx_v3_TopProc_minirv.sv</text>
+
+  <!-- ================= Simulation environment ================= -->
+  <rect x="700" y="70" width="560" height="64" rx="6" fill="#f5f3ff" stroke="#6d28d9" stroke-width="1.4"/>
+  <text class="bname" x="716" y="92" style="fill:#5b21b6">仿真环境 · csrc/main_sim.cpp (Verilator)</text>
+  <text class="bnote" x="716" y="110">产生 clk / rstn，读取 debug_pc / debug_regs，实现 DPI-C sim_exit()</text>
+  <text class="bnote" x="716" y="126">scripts/run_am.py：.bin → .hex，传入 +hex / +base / +halt，检查 halt_pc 与 a0</text>
+
+  <!-- ================= Unit backgrounds ================= -->
+  <rect x="20"   y="205" width="400" height="455" rx="8" fill="#eff6ff" stroke="#93c5fd"/>
+  <text class="ulbl" x="110" y="225" style="fill:#1d4ed8">IFU · ifu/</text>
+  <rect x="440"  y="205" width="280" height="455" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+  <text class="ulbl" x="452" y="225" style="fill:#15803d">IDU · idu/</text>
+  <rect x="740"  y="205" width="270" height="455" rx="8" fill="#fefce8" stroke="#fde047"/>
+  <text class="ulbl" x="752" y="225" style="fill:#a16207">GPR · cbb/</text>
+  <rect x="1030" y="205" width="300" height="455" rx="8" fill="#fff7ed" stroke="#fdba74"/>
+  <text class="ulbl" x="1042" y="225" style="fill:#c2410c">EXU · exu/</text>
+  <rect x="1350" y="205" width="270" height="455" rx="8" fill="#fdf2f8" stroke="#f9a8d4"/>
+  <text class="ulbl" x="1362" y="225" style="fill:#be185d">LSU · lsu/</text>
+  <rect x="1640" y="205" width="145" height="455" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text class="ulbl" x="1700" y="225" style="fill:#334155">WBU · top</text>
+
+  <!-- ================= IFU ================= -->
+  <!-- next-PC mux -->
+  <text class="bnote" x="85" y="392" text-anchor="middle">next PC</text>
+  <polygon class="blk" points="70,400 100,415 100,485 70,500"/>
+  <text class="port mono" x="74" y="429">0</text>
+  <text class="port mono" x="74" y="479">1</text>
+
+  <!-- PC register (classic DFF block) -->
+  <text class="bnote" x="185" y="394" text-anchor="middle">rst → +base</text>
+  <rect class="reg" x="140" y="405" width="90" height="90"/>
+  <text class="bname" x="185" y="432" text-anchor="middle">PC <tspan class="tag">①</tspan></text>
+  <text class="pin" x="146" y="455">D</text>
+  <text class="pin" x="224" y="455" text-anchor="end">Q</text>
+  <text class="bmod mono" x="185" y="474" text-anchor="middle">ysyx_pc_file</text>
+  <polygon class="clkpin" points="175,495 185,484 195,495"/>
+  <circle cx="215" cy="498.5" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.4"/>
+
+  <!-- +4 adder -->
+  <rect class="blk" x="140" y="270" width="90" height="50" rx="4"/>
+  <text class="bname" x="185" y="301" text-anchor="middle">+4</text>
+
+  <!-- Instruction ROM (combinational read, not a register) -->
+  <rect class="blk" x="290" y="380" width="115" height="140" rx="4"/>
+  <text class="bname" x="347" y="404" text-anchor="middle">指令 ROM</text>
+  <text class="bmod mono" x="347" y="420" text-anchor="middle">ysyx_inst_mem</text>
+  <text class="bnote" x="347" y="446" text-anchor="middle">128Ki × 32b</text>
+  <text class="bnote" x="347" y="462" text-anchor="middle">组合读，无时钟</text>
+  <text class="bmod mono" x="347" y="486" text-anchor="middle">$readmemh(+hex)</text>
+  <text class="bnote" x="347" y="504" text-anchor="middle">+halt 处补 ebreak</text>
+
+  <!-- IFU wires -->
+  <path class="w" d="M100,450 H140"/>
+  <path class="w" d="M230,450 H290"/>
+  <circle class="dot" cx="255" cy="450" r="3.2"/>
+  <path class="w" d="M255,450 V295 H230"/>
+  <text class="sig mono" x="262" y="443">pc</text>
+  <path class="wn" d="M140,295 H50"/>
+  <circle class="dot" cx="50" cy="295" r="3.2"/>
+  <path class="w" d="M50,295 V425 H70"/>
+  <text class="sig mono" x="58" y="288">pc_plus4</text>
+
+  <!-- ================= IDU ================= -->
+  <rect x="470" y="245" width="220" height="72" rx="4" fill="#ffffff" stroke="#6d28d9" stroke-width="1.4"/>
+  <text class="bname" x="580" y="268" text-anchor="middle" style="font-size:13px">ebreak 检测（顶层）</text>
+  <text class="bnote mono" x="580" y="286" text-anchor="middle">inst == 0x00100073</text>
+  <text class="bnote" x="580" y="304" text-anchor="middle">非法指令 → $fatal</text>
+
+  <rect class="blk" x="470" y="360" width="180" height="200" rx="4"/>
+  <text class="bname" x="560" y="455" text-anchor="middle">Decoder</text>
+  <text class="bmod mono" x="560" y="472" text-anchor="middle">ysyx_decoder</text>
+  <text class="bnote mono" x="560" y="526" text-anchor="middle">imm: I / S / U</text>
+  <text class="bnote" x="560" y="544" text-anchor="middle">lui 时 rs1_addr = 0</text>
+
+  <!-- inst into IDU -->
+  <path class="w" d="M405,450 H470"/>
+  <circle class="dot" cx="425" cy="450" r="3.2"/>
+  <path class="w" d="M425,450 V280 H470"/>
+  <text class="sig mono" x="432" y="443">inst</text>
+  <!-- ebreak → sim env -->
+  <path class="g" d="M580,245 V102 H700"/>
+  <text class="mono" x="588" y="94" style="font-size:11px;fill:#6d28d9">DPI-C sim_exit()</text>
+
+  <!-- decoder → regfile -->
+  <path class="w" d="M650,380 H780"/>
+  <text class="sig mono" x="656" y="374">rs1_addr</text>
+  <path class="w" d="M650,410 H780"/>
+  <text class="sig mono" x="656" y="404">rs2_addr</text>
+  <path class="w" d="M650,440 H780"/>
+  <text class="sig mono" x="656" y="434">rd_addr</text>
+  <!-- imm route -->
+  <path class="w" d="M650,500 H700 V605 H1050 V540 H1080"/>
+  <text class="sig mono" x="656" y="494">imm</text>
+  <text class="sig mono" x="842" y="599">imm</text>
+
+  <!-- ================= GPR ================= -->
+  <rect class="reg" x="780" y="360" width="180" height="220"/>
+  <text class="port mono" x="786" y="384">raddr1</text>
+  <text class="port mono" x="786" y="414">raddr2</text>
+  <text class="port mono" x="786" y="444">waddr</text>
+  <text class="port mono" x="786" y="558">wdata</text>
+  <text class="port mono" x="954" y="404" text-anchor="end">rdata1</text>
+  <text class="port mono" x="954" y="494" text-anchor="end">rdata2</text>
+  <text class="bname" x="870" y="462" text-anchor="middle">GPR <tspan class="tag">②</tspan></text>
+  <text class="bmod mono" x="870" y="478" text-anchor="middle">RegisterFile_2r1w</text>
+  <text class="bnote" x="870" y="522" text-anchor="middle">32 × 32b，x0 ≡ 0</text>
+  <text class="bnote" x="870" y="538" text-anchor="middle">读：组合 · 写：clk↑</text>
+  <text class="port mono" x="830" y="574" text-anchor="middle">we</text>
+  <polygon class="clkpin" points="890,580 900,569 910,580"/>
+  <circle cx="940" cy="583.5" r="3.5" fill="#ffffff" stroke="#111827" stroke-width="1.4"/>
+
+  <!-- regfile outputs -->
+  <path class="w" d="M960,400 H1150"/>
+  <text class="sig mono" x="1000" y="394">rs1_data</text>
+  <path class="w" d="M960,490 H1080"/>
+  <text class="sig mono" x="966" y="484">rs2_data</text>
+  <circle class="dot" cx="1065" cy="490" r="3.2"/>
+  <path class="w" d="M1065,490 V630 H1385 V540 H1400"/>
+  <text class="sig mono" x="1150" y="624">rs2_data → store wdata</text>
+
+  <!-- ================= EXU ================= -->
+  <polygon class="blk" points="1080,465 1110,480 1110,560 1080,575"/>
+  <text class="port mono" x="1084" y="494">1</text>
+  <text class="port mono" x="1084" y="544">0</text>
+  <path class="w" d="M1110,520 H1150"/>
+
+  <polygon class="blk" points="1150,360 1240,405 1240,515 1150,560 1150,475 1168,460 1150,445"/>
+  <text class="bname" x="1202" y="455" text-anchor="middle">ALU</text>
+  <text class="bmod mono" x="1202" y="471" text-anchor="middle">ysyx_alu</text>
+  <text class="bnote mono" x="1202" y="487" text-anchor="middle">in0+in1</text>
+
+  <!-- JALR target -->
+  <rect class="blk" x="1225" y="270" width="90" height="40" rx="4"/>
+  <text class="bnote mono" x="1270" y="287" text-anchor="middle" style="font-weight:700">{[31:1],0}</text>
+  <text class="bnote" x="1270" y="303" text-anchor="middle">清 bit0</text>
+
+  <!-- alu_out -->
+  <path class="w" d="M1240,460 H1400"/>
+  <text class="sig mono" x="1274" y="480">alu_out</text>
+  <circle class="dot" cx="1270" cy="460" r="3.2"/>
+  <path class="w" d="M1270,460 V310"/>
+  <circle class="dot" cx="1320" cy="460" r="3.2"/>
+  <path class="wn" d="M1320,460 V335 H1650 V430"/>
+  <path class="w" d="M1650,430 H1680"/>
+  <text class="sig mono" x="1450" y="329">alu_out</text>
+  <!-- bru_target back to the PC mux -->
+  <path class="w" d="M1270,270 V160 H35 V475 H70"/>
+  <text class="sig mono" x="760" y="154">bru_target = alu_out &amp; ~1（jalr）</text>
+  <!-- pc_plus4 to WBU -->
+  <path class="wn" d="M50,295 V185 H1665 V360"/>
+  <path class="w" d="M1665,360 H1680"/>
+  <text class="sig mono" x="760" y="179">pc_plus4（jalr 链接地址）</text>
+
+  <!-- ================= LSU ================= -->
+  <rect class="reg" x="1400" y="360" width="190" height="220"/>
+  <text class="bname" x="1495" y="386" text-anchor="middle">数据 RAM <tspan class="tag">③</tspan></text>
+  <text class="bmod mono" x="1495" y="402" text-anchor="middle">ysyx_data_mem</text>
+  <text class="bnote" x="1495" y="420" text-anchor="middle">128Ki × 32b · 小端</text>
+  <text class="bmod mono" x="1495" y="436" text-anchor="middle">$readmemh(+hex)</text>
+  <text class="port mono" x="1406" y="464">addr</text>
+  <text class="port mono" x="1406" y="544">wdata</text>
+  <text class="port mono" x="1584" y="504" text-anchor="end">rdata</text>
+  <text class="bnote mono" x="1480" y="486" text-anchor="middle">lane = addr[1:0]</text>
+  <text class="bnote" x="1478" y="508" text-anchor="middle">lbu：取字节零扩展</text>
+  <text class="bnote" x="1480" y="530" text-anchor="middle">sw/sb：wstrb 掩码</text>
+  <text class="bnote" x="1505" y="552" text-anchor="middle">读：组合 · 写：clk↑</text>
+  <polygon class="clkpin" points="1410,580 1420,569 1430,580"/>
+  <text class="port mono" x="1460" y="574" text-anchor="middle">we</text>
+
+  <path class="w" d="M1590,500 H1680"/>
+  <text class="sig mono" x="1594" y="494">load_data</text>
+
+  <!-- ================= WBU ================= -->
+  <text class="bnote" x="1697" y="320" text-anchor="middle">写回选择</text>
+  <polygon class="blk" points="1680,335 1715,355 1715,525 1680,545"/>
+  <text class="port mono" x="1684" y="364">2</text>
+  <text class="port mono" x="1684" y="434">0</text>
+  <text class="port mono" x="1684" y="504">1</text>
+  <text class="port mono" x="1705" y="570">0 alu</text>
+  <text class="port mono" x="1705" y="586">1 load</text>
+  <text class="port mono" x="1705" y="602">2 pc+4</text>
+  <!-- writeback loop -->
+  <path class="wn" d="M1715,440 H1768 V720 H760 V554"/>
+  <path class="w" d="M760,554 H780"/>
+  <text class="sig mono" x="1240" y="714">prf_wdata（写回 rd，clk↑ 写入 GPR ②）</text>
+
+  <!-- ================= Control bus ================= -->
+  <path class="cn" d="M85,690 H1697"/>
+  <path class="c" d="M560,560 V690"/>
+  <text class="csig" x="566" y="684">控制信号（ysyx_decoder 输出）</text>
+  <path class="c" d="M85,690 V493"/>
+  <text class="csig mono" x="91" y="600">is_bru</text>
+  <path class="c" d="M830,690 V582"/>
+  <text class="csig mono" x="836" y="650">wr_en</text>
+  <path class="c" d="M1095,690 V568"/>
+  <text class="csig mono" x="1101" y="660">is_add</text>
+  <path class="c" d="M1460,690 V582"/>
+  <text class="csig mono" x="1466" y="600">valid = is_load|is_store</text>
+  <text class="csig mono" x="1466" y="615">we    = is_store</text>
+  <text class="csig mono" x="1466" y="630">byte  = is_byte</text>
+  <path class="c" d="M1697,690 V536"/>
+  <text class="csig mono" x="1703" y="640">is_load</text>
+  <text class="csig mono" x="1703" y="655">is_bru</text>
+
+  <!-- ================= Clock & reset nets ================= -->
+  <path class="kn" d="M30,752 H1420"/>
+  <text class="ksig mono" x="30" y="746">clk ← main_sim.cpp</text>
+  <circle class="kdot" cx="185" cy="752" r="3.2"/>
+  <path class="k" d="M185,752 V497"/>
+  <circle class="kdot" cx="900" cy="752" r="3.2"/>
+  <path class="k" d="M900,752 V582"/>
+  <path class="k" d="M1420,752 V582"/>
+  <text class="ksig" x="1426" y="746">clk↑ 打拍：① PC ② GPR 写 ③ RAM 写</text>
+
+  <path class="rn" d="M30,778 H940"/>
+  <text class="rsig mono" x="30" y="772">rstn（低有效，异步）</text>
+  <circle class="rdot" cx="215" cy="778" r="3"/>
+  <path class="r" d="M215,778 V504"/>
+  <path class="r" d="M940,778 V589"/>
+
+  <!-- ================= Legend ================= -->
+  <text class="ulbl" x="20" y="815">图例</text>
+  <path class="w" d="M20,836 H70"/>
+  <text class="note" x="80" y="840">数据通路</text>
+  <path class="c" d="M170,836 H220"/>
+  <text class="note" x="230" y="840">控制信号</text>
+  <path class="g" d="M330,836 H380"/>
+  <text class="note" x="390" y="840">DPI-C / 仿真交互</text>
+  <path class="k" d="M20,862 H70"/>
+  <text class="note" x="80" y="866">clk</text>
+  <path class="r" d="M170,862 H220"/>
+  <text class="note" x="230" y="866">rstn</text>
+  <circle class="dot" cx="340" cy="862" r="3.2"/>
+  <text class="note" x="350" y="866">连线分支</text>
+  <rect class="reg" x="540" y="826" width="36" height="44"/>
+  <polygon class="clkpin" points="551,870 558,862 565,870"/>
+  <text class="note" x="590" y="840">时序元件（加粗框 + 时钟三角）</text>
+  <text class="note" x="590" y="858">小圆圈 = 低有效复位端</text>
+  <text class="note" x="590" y="876">白色细框 = 纯组合逻辑</text>
+
+  <!-- ================= Notes ================= -->
+  <text class="ulbl" x="20" y="910">说明</text>
+  <text class="note" x="20" y="930">• 单周期、无流水线：只在 ① PC ② GPR 写端口 ③ RAM 写端口打拍，五个单元之间没有级间寄存器。</text>
+  <text class="note" x="20" y="948">• 指令 ROM 与数据 RAM 分开，复位 PC 和起始地址都取自 +base（默认 0x80000000）。</text>
+  <text class="note" x="20" y="966">• 访存用 RTL 数组 + $readmemh 实现，没有用讲义里的 DPI-C pmem_read/pmem_write。</text>
+  <text class="note" x="20" y="984">• GPR 为 32 个；严格的 minirv（RV32E）只需 16 个。</text>
+  <text class="note" x="20" y="1002">• 未知指令、越界或非对齐的取指/访存会触发 $fatal 中止仿真。</text>
+  <text class="note" x="20" y="1020">• exu/ysyx_bru.sv 与 cbb/ysyx_regs.v 没有被例化：jalr 跳转目标直接复用 ALU 加法结果。</text>
+
+  <!-- ================= Instruction table ================= -->
+  <g transform="translate(1000,800)">
+    <text class="ulbl" x="0" y="12">各指令的数据通路取值</text>
+    <rect x="0" y="22" width="780" height="20" fill="#f3f4f6"/>
+    <text class="th" x="8" y="37">指令</text>
+    <text class="th" x="78" y="37">ALU in0</text>
+    <text class="th" x="168" y="37">ALU in1</text>
+    <text class="th" x="258" y="37">访存</text>
+    <text class="th" x="478" y="37">写回 rd</text>
+    <text class="th" x="598" y="37">下一 PC</text>
+
+    <text class="td mono" x="8" y="60">add</text><text class="td mono" x="78" y="60">rs1</text><text class="td mono" x="168" y="60">rs2</text><text class="td" x="258" y="60">—</text><text class="td mono" x="478" y="60">alu_out</text><text class="td mono" x="598" y="60">pc+4</text>
+    <text class="td mono" x="8" y="78">addi</text><text class="td mono" x="78" y="78">rs1</text><text class="td mono" x="168" y="78">imm_I</text><text class="td" x="258" y="78">—</text><text class="td mono" x="478" y="78">alu_out</text><text class="td mono" x="598" y="78">pc+4</text>
+    <text class="td mono" x="8" y="96">lui</text><text class="td mono" x="78" y="96">x0 = 0</text><text class="td mono" x="168" y="96">imm_U</text><text class="td" x="258" y="96">—</text><text class="td mono" x="478" y="96">alu_out</text><text class="td mono" x="598" y="96">pc+4</text>
+    <text class="td mono" x="8" y="114">lw</text><text class="td mono" x="78" y="114">rs1</text><text class="td mono" x="168" y="114">imm_I</text><text class="td" x="258" y="114">读一个字</text><text class="td mono" x="478" y="114">load_data</text><text class="td mono" x="598" y="114">pc+4</text>
+    <text class="td mono" x="8" y="132">lbu</text><text class="td mono" x="78" y="132">rs1</text><text class="td mono" x="168" y="132">imm_I</text><text class="td" x="258" y="132">读一个字节，零扩展</text><text class="td mono" x="478" y="132">load_data</text><text class="td mono" x="598" y="132">pc+4</text>
+    <text class="td mono" x="8" y="150">sw</text><text class="td mono" x="78" y="150">rs1</text><text class="td mono" x="168" y="150">imm_S</text><text class="td" x="258" y="150">写一个字（wstrb=1111）</text><text class="td" x="478" y="150">不写</text><text class="td mono" x="598" y="150">pc+4</text>
+    <text class="td mono" x="8" y="168">sb</text><text class="td mono" x="78" y="168">rs1</text><text class="td mono" x="168" y="168">imm_S</text><text class="td" x="258" y="168">写一个字节（wstrb=1&lt;&lt;lane）</text><text class="td" x="478" y="168">不写</text><text class="td mono" x="598" y="168">pc+4</text>
+    <text class="td mono" x="8" y="186">jalr</text><text class="td mono" x="78" y="186">rs1</text><text class="td mono" x="168" y="186">imm_I</text><text class="td" x="258" y="186">—</text><text class="td mono" x="478" y="186">pc+4</text><text class="td mono" x="598" y="186">alu_out &amp; ~1</text>
+    <text class="td mono" x="8" y="204">ebreak</text><text class="td" x="78" y="204">—</text><text class="td" x="168" y="204">—</text><text class="td" x="258" y="204">—</text><text class="td" x="478" y="204">不写</text><text class="td mono" x="598" y="204">sim_exit()</text>
+  </g>
+</svg>

@@ -9,6 +9,12 @@ v3 使用两读一写寄存器堆，保留 32 个 32 位 GPR 以兼容现有测�
 load 组合读取 RAM，store 在上升沿写 RAM；`sb` 只更新选中的字节通道。
 `lw/sw` 仅支持四字节对齐访问，`lbu/sb` 支持四个字节偏移，小端布局。
 
+## 架构图
+
+![v3 minirv 单周期处理器架构图](docs/ysyx_v3_TopProc_minirv_arch.svg)
+
+源文件：[docs/ysyx_v3_TopProc_minirv_arch.svg](docs/ysyx_v3_TopProc_minirv_arch.svg)（rev 3，2026-12-06，单周期、无流水线；依据 `top/ysyx_v3_TopProc_minirv.sv` 绘制）。
+
 ## 运行与地址选择
 
 在 `npc/` 目录运行：

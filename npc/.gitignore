@@ -19,3 +19,4 @@ build/
 !tests/*.py
 !scripts/
 !scripts/*.py
+!*.svg
