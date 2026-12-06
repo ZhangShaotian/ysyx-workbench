@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+  <!-- VME Sv32 translation. rev 1 · 2026-12-06. -->
+
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ea580c"/></marker>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .h { font-size: 13.5px; font-weight: 700; }
+      .hs { font-size: 12.5px; font-weight: 700; }
+      .t { font-size: 11.5px; fill: #374151; }
+      .tm { font-size: 11px; fill: #1f2937; }
+      .small { font-size: 10.5px; fill: #4b5563; }
+      .tag { font-size: 10.5px; font-weight: 700; }
+      .colh { font-size: 15px; font-weight: 700; }
+      .w { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .wo { stroke: #ea580c; stroke-width: 1.6; fill: none; marker-end: url(#ao); stroke-dasharray: 6 4; }
+      .wb { stroke: #2563eb; stroke-width: 1.6; fill: none; marker-end: url(#ab); }
+    </style>
+  </defs>
+
+  <rect width="1400" height="900" fill="#ffffff"/>
+  <text xml:space="preserve" class="title" x="20" y="34">VME：Sv32 两级页表与 AM / NEMU 的分工</text>
+  <text xml:space="preserve" class="sub" x="20" y="56">上：一次地址翻译怎么查表；左下：AM 的 vme.c 负责「建表」；右下：NEMU 负责「查表」 · 图 rev 1 · 2026-12-06</text>
+  <text xml:space="preserve" class="hs" x="60" y="92">虚拟地址 va（32 位）</text>
+  <rect x="60" y="100" width="160" height="36" rx="0" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="140.0" y="123" text-anchor="middle">VPN[1]  31:22</text>
+  <rect x="220" y="100" width="160" height="36" rx="0" fill="#fefce8" stroke="#ca8a04" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="300.0" y="123" text-anchor="middle">VPN[0]  21:12</text>
+  <rect x="380" y="100" width="180" height="36" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="470.0" y="123" text-anchor="middle">offset  11:0</text>
+  <text xml:space="preserve" class="hs" x="980" y="92">物理地址 pa</text>
+  <rect x="980" y="100" width="220" height="36" rx="0" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="1090.0" y="123" text-anchor="middle">PPN（来自 PTE）</text>
+  <rect x="1200" y="100" width="180" height="36" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="1290.0" y="123" text-anchor="middle">offset  11:0</text>
+  <rect x="60" y="200" width="200" height="74" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="1.3"/>
+  <text xml:space="preserve" class="h" x="70" y="220">satp（CSR）</text>
+  <text xml:space="preserve" class="tm mono" x="70" y="239">MODE[31] = 1 → Sv32</text>
+  <text xml:space="preserve" class="tm mono" x="70" y="255">PPN = 页目录页号</text>
+  <text xml:space="preserve" class="hs" x="330" y="192">一级页表（页目录）</text>
+  <rect x="330" y="200" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="330" y="226" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="330" y="252" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="330" y="278" width="220" height="26" rx="0" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.3"/>
+  <rect x="330" y="304" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="330" y="330" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="330" y="356" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="330" y="382" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="440" y="296" text-anchor="middle">PDE = 页目录[VPN[1]]</text>
+  <text xml:space="preserve" class="small" x="440" y="426" text-anchor="middle">1024 项 × 4 字节 = 4 KiB</text>
+  <text xml:space="preserve" class="hs" x="630" y="192">二级页表</text>
+  <rect x="630" y="200" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="630" y="226" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="630" y="252" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="630" y="278" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="630" y="304" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="630" y="330" width="220" height="26" rx="0" fill="#fefce8" stroke="#ca8a04" stroke-width="1.3"/>
+  <rect x="630" y="356" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <rect x="630" y="382" width="220" height="26" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="740" y="348" text-anchor="middle">PTE = 页表[VPN[0]]</text>
+  <text xml:space="preserve" class="small" x="740" y="426" text-anchor="middle">1024 项 × 4 字节 = 4 KiB</text>
+  <rect x="930" y="200" width="220" height="208" rx="0" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="1040" y="192" text-anchor="middle">物理页（4 KiB）</text>
+  <text xml:space="preserve" class="tm mono" x="1040" y="310" text-anchor="middle">pa = PTE.PPN &lt;&lt; 12 | offset</text>
+  <path class="w" d="M260,237 H300 V200 H328"/>
+  <path class="wb" d="M140,136 V160 H310 V287 H328"/>
+  <path class="w" d="M550,287 H590 V200 H628"/>
+  <path class="wb" d="M300,136 V150 H610 V339 H628"/>
+  <path class="w" d="M850,339 H900 V240 H928"/>
+  <path class="w" d="M850,339 H890 V170 H1090 V138"/>
+  <path class="wb" d="M470,136 V146 H1290 V138"/>
+  <text xml:space="preserve" class="small" x="150" y="176">VPN[1] 作下标</text>
+  <text xml:space="preserve" class="small" x="620" y="168">VPN[0] 作下标</text>
+  <text xml:space="preserve" class="small" x="1300" y="162">offset 原样保留</text>
+  <rect x="60" y="300" width="262" height="120" rx="6" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="h" x="70" y="320">PTE 格式（32 位）</text>
+  <text xml:space="preserve" class="tm mono" x="70" y="339">PPN[31:10] | RSW | D A G U X W R V</text>
+  <text xml:space="preserve" class="t" x="70" y="356">V 有效  R/W/X 读写执行</text>
+  <text xml:space="preserve" class="t" x="70" y="373">U 用户态可访问</text>
+  <text xml:space="preserve" class="t" x="70" y="390">R=W=X=0：指向下一级页表</text>
+  <rect x="20" y="470" width="680" height="410" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.3"/>
+  <text xml:space="preserve" class="h" x="30" y="490">AM 侧：riscv/nemu/vme.c 负责「建表」</text>
+  <text xml:space="preserve" class="hs" x="30" y="509">vme_init(pgalloc, pgfree)   （框架已给出）</text>
+  <text xml:space="preserve" class="t" x="30" y="531">· kas.ptr = pgalloc(PGSIZE)：给内核分配一张页目录</text>
+  <text xml:space="preserve" class="t" x="30" y="553">· 对 segments[] 的每一页调用 map(&amp;kas, va, va, 0) 做恒等映射：</text>
+  <text xml:space="preserve" class="t" x="30" y="575">  pmem 128 MiB、显存 2 MiB、设备寄存器 4 KiB（NEMU_PADDR_SPACE）</text>
+  <text xml:space="preserve" class="t" x="30" y="597">· set_satp(kas.ptr)：写 satp，打开分页</text>
+  <text xml:space="preserve" class="hs" x="30" y="619">protect(as)   （框架已给出）</text>
+  <text xml:space="preserve" class="t" x="30" y="641">· 新分配一张页目录，把内核页目录整页复制过来</text>
+  <text xml:space="preserve" class="t" x="30" y="663">· 用户区为 0x40000000 – 0x80000000</text>
+  <text xml:space="preserve" class="hs" x="30" y="685">map(as, va, pa, prot)</text>
+  <text xml:space="preserve" class="t" x="30" y="707" style="fill:#c2410c">· 待实现：用 VPN[1] 找 PDE，没有就 pgalloc 一张二级页表；</text>
+  <text xml:space="preserve" class="t" x="30" y="729" style="fill:#c2410c">  再用 VPN[0] 填 PTE（PPN + 标志位）</text>
+  <text xml:space="preserve" class="hs" x="30" y="751">ucontext(as, kstack, entry)</text>
+  <text xml:space="preserve" class="t" x="30" y="773" style="fill:#c2410c">· 待实现：为用户进程构造 Context，记下 as-&gt;ptr</text>
+  <text xml:space="preserve" class="hs" x="30" y="795">__am_get_cur_as / __am_switch</text>
+  <text xml:space="preserve" class="t" x="30" y="817">· 陷入时把 satp 存进 c-&gt;pdir，返回前写回 satp → 切换地址空间</text>
+  <text xml:space="preserve" class="small" x="30" y="839">（因此 VME 依赖 CTE：地址空间随上下文一起切换）</text>
+  <rect x="720" y="470" width="660" height="250" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.3"/>
+  <text xml:space="preserve" class="h" x="730" y="490">NEMU 侧负责「查表」</text>
+  <text xml:space="preserve" class="hs" x="730" y="509">isa-def.h：isa_mmu_check()</text>
+  <text xml:space="preserve" class="t" x="730" y="531">· 目前恒为 MMU_DIRECT；应根据 satp.MODE 返回是否需要翻译</text>
+  <text xml:space="preserve" class="hs" x="730" y="553">system/mmu.c：isa_mmu_translate(vaddr, len, type)</text>
+  <text xml:space="preserve" class="t" x="730" y="575" style="fill:#c2410c">· 目前返回 MEM_RET_FAIL；要按上图两级查表得到 pa</text>
+  <text xml:space="preserve" class="hs" x="730" y="597">memory/vaddr.c</text>
+  <text xml:space="preserve" class="t" x="730" y="619">· vaddr_ifetch / read / write 目前直接调用 paddr_*，</text>
+  <text xml:space="preserve" class="t" x="730" y="641">  要改成：需要翻译时先 translate 再访问物理内存</text>
+  <text xml:space="preserve" class="t" x="730" y="663">· CPU_state 增加 satp，并让 csrrw 能读写它</text>
+  <rect x="720" y="736" width="660" height="144" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text xml:space="preserve" class="h" x="730" y="756">NPC 侧</text>
+  <text xml:space="preserve" class="t" x="730" y="775">· minirv-npc 链接的是 platform/dummy/vme.c，全部是空函数</text>
+  <text xml:space="preserve" class="t" x="730" y="797">  （riscv/npc/vme.c 存在但没被 npc.mk 选中）</text>
+  <text xml:space="preserve" class="t" x="730" y="819">· NPC 实现 MMU 不在当前阶段；AM 程序只要不调用 vme_init</text>
+  <text xml:space="preserve" class="t" x="730" y="841">  就不受影响</text>
+</svg>

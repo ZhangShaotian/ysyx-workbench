@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="1030" viewBox="0 0 1300 1030">
+  <!-- AM build and run flow for `make ARCH=minirv-npc ALL=dummy run`. rev 1, 2026-12-06. -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ea580c"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .h { font-size: 13.5px; font-weight: 700; }
+      .t { font-size: 11.5px; fill: #374151; }
+      .tm { font-size: 11px; fill: #1f2937; }
+      .num { font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .box { fill: #ffffff; stroke: #475569; stroke-width: 1.3; }
+      .cmd { fill: #0f172a; stroke: #0f172a; }
+      .grp { stroke-width: 1.2; }
+      .w { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .wo { stroke: #ea580c; stroke-width: 1.4; stroke-dasharray: 5 3; fill: none; marker-end: url(#ao); }
+    </style>
+  </defs>
+  <rect width="1300" height="1030" fill="#ffffff"/>
+
+  <text class="title" x="20" y="34">AM 构建与运行流程</text>
+  <text class="sub" x="20" y="56">以 cpu-tests 中的 make ARCH=minirv-npc ALL=dummy run 为例，右下角对照 ARCH=riscv32-nemu · 图 rev 1 · 2026-12-06</text>
+
+  <!-- ================= Left column: main flow ================= -->
+  <!-- S1 -->
+  <rect class="cmd" x="40" y="76" width="600" height="56" rx="6"/>
+  <text class="tm mono" x="56" y="100" style="fill:#e2e8f0">$ cd am-kernels/tests/cpu-tests</text>
+  <text class="tm mono" x="56" y="120" style="fill:#fde68a;font-size:12.5px">$ make ARCH=minirv-npc ALL=dummy run</text>
+  <path class="w" d="M340,132 V156"/>
+
+  <!-- S2 -->
+  <rect class="box" x="40" y="158" width="600" height="78" rx="6"/>
+  <circle cx="58" cy="176" r="10" fill="#334155"/><text class="num" x="58" y="180" text-anchor="middle">1</text>
+  <text class="h" x="76" y="181">cpu-tests/Makefile：为每个测试临时生成 Makefile.dummy</text>
+  <text class="tm mono" x="76" y="202">NAME = dummy</text>
+  <text class="tm mono" x="200" y="202">SRCS = tests/dummy.c</text>
+  <text class="tm mono" x="76" y="222">include $(AM_HOME)/Makefile    # 再以 make -f Makefile.dummy run 执行</text>
+  <path class="w" d="M340,236 V260"/>
+
+  <!-- S3 -->
+  <rect class="box" x="40" y="262" width="600" height="112" rx="6"/>
+  <circle cx="58" cy="280" r="10" fill="#334155"/><text class="num" x="58" y="284" text-anchor="middle">2</text>
+  <text class="h" x="76" y="285">$(AM_HOME)/Makefile：拆分 ARCH，载入架构配置</text>
+  <text class="tm mono" x="76" y="306">ARCH=minirv-npc → ISA=minirv, PLATFORM=npc</text>
+  <text class="tm mono" x="76" y="326">-include scripts/minirv-npc.mk</text>
+  <text class="tm mono" x="96" y="346">├─ isa/riscv.mk       CROSS_COMPILE、-march、-static</text>
+  <text class="tm mono" x="96" y="364">└─ platform/npc.mk    AM_SRCS、链接参数、image / run 目标</text>
+  <path class="w" d="M340,374 V398"/>
+
+  <!-- S4: compile -->
+  <rect x="40" y="400" width="600" height="128" rx="6" fill="#fff7ed" stroke="#fdba74" class="grp"/>
+  <circle cx="58" cy="418" r="10" fill="#334155"/><text class="num" x="58" y="422" text-anchor="middle">3</text>
+  <text class="h" x="76" y="423">编译：每个 .c / .S 都交给 CC = minirv-gcc</text>
+  <rect class="box" x="56" y="436" width="180" height="78" rx="5"/>
+  <text class="h" x="146" y="458" text-anchor="middle">程序本身</text>
+  <text class="tm mono" x="146" y="478" text-anchor="middle">tests/dummy.c</text>
+  <text class="tm mono" x="146" y="498" text-anchor="middle">→ dummy.o</text>
+  <rect class="box" x="250" y="436" width="180" height="78" rx="5"/>
+  <text class="h" x="340" y="458" text-anchor="middle">AM 库</text>
+  <text class="tm mono" x="340" y="478" text-anchor="middle">make -C am archive</text>
+  <text class="tm mono" x="340" y="498" text-anchor="middle">→ am-minirv-npc.a</text>
+  <rect class="box" x="444" y="436" width="180" height="78" rx="5"/>
+  <text class="h" x="534" y="458" text-anchor="middle">klib 库</text>
+  <text class="tm mono" x="534" y="478" text-anchor="middle">make -C klib archive</text>
+  <text class="tm mono" x="534" y="498" text-anchor="middle">→ klib-minirv-npc.a</text>
+  <path class="wo" d="M640,460 H690"/>
+  <path class="w" d="M340,528 V552"/>
+
+  <!-- S5: link -->
+  <rect class="box" x="40" y="554" width="600" height="80" rx="6"/>
+  <circle cx="58" cy="572" r="10" fill="#334155"/><text class="num" x="58" y="576" text-anchor="middle">4</text>
+  <text class="h" x="76" y="577">链接：按 scripts/linker.ld 摆放到 0x80000000</text>
+  <text class="tm mono" x="76" y="598">ld -T linker.ld --defsym=_pmem_start=0x80000000</text>
+  <text class="tm mono" x="76" y="618">   -e _start --gc-sections  →  build/dummy-minirv-npc.elf</text>
+  <path class="w" d="M340,634 V658"/>
+
+  <!-- S6: image -->
+  <rect class="box" x="40" y="660" width="600" height="80" rx="6"/>
+  <circle cx="58" cy="678" r="10" fill="#334155"/><text class="num" x="58" y="682" text-anchor="middle">5</text>
+  <text class="h" x="76" y="683">image 目标：生成镜像</text>
+  <text class="tm mono" x="76" y="704">objdump -d  → dummy-minirv-npc.txt   # 反汇编，调试用</text>
+  <text class="tm mono" x="76" y="724">objcopy -O binary → dummy-minirv-npc.bin   # 纯内存镜像</text>
+  <path class="w" d="M340,740 V764"/>
+
+  <!-- S7: run (NPC) -->
+  <rect x="40" y="766" width="600" height="190" rx="6" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <circle cx="58" cy="784" r="10" fill="#ea580c"/><text class="num" x="58" y="788" text-anchor="middle">6</text>
+  <text class="h" x="76" y="789">run 目标（platform/npc.mk，仅 ARCH=minirv-npc）</text>
+  <text class="tm mono" x="76" y="812">python3 npc/scripts/run_am.py --bin … --elf … --nm …</text>
+  <text class="t" x="96" y="831">• 检查：ELF32 RISC-V、入口 = 0x80000000、.bin ≤ 512 KiB</text>
+  <text class="t" x="96" y="849">• 用 nm 找到 halt 的地址；.bin 按 4 字节转成 .hex</text>
+  <text class="tm mono" x="76" y="872">make -C npc sim MODULENAME=ysyx_v3_TopProc_minirv</text>
+  <text class="tm mono" x="76" y="890">     HEX=….hex BASE=0x80000000 HALT=&lt;halt&gt; CYCLES=1000000</text>
+  <text class="t" x="96" y="910">• Verilator 编译 RTL + csrc/main_sim.cpp，运行到 ebreak 或超时</text>
+  <text class="t" x="96" y="930">• 打印 [RESULT] PASS / FAIL / TIMEOUT，退出码 0 / 1</text>
+  <text class="t" x="96" y="948">• 波形：npc/build/ysyx_v3_TopProc_minirv/waveform.fst</text>
+  <path class="w" d="M340,956 V978"/>
+
+  <!-- S8 -->
+  <rect class="box" x="40" y="980" width="600" height="40" rx="6"/>
+  <circle cx="58" cy="1000" r="10" fill="#334155"/><text class="num" x="58" y="1004" text-anchor="middle">7</text>
+  <text class="t" x="76" y="1005">cpu-tests/Makefile 按退出码把 [dummy] PASS / ***FAIL*** 写进 .result 并打印</text>
+
+  <!-- ================= Right column: minirv-gcc ================= -->
+  <rect x="690" y="76" width="590" height="560" rx="8" fill="#fff7ed" stroke="#fdba74" class="grp"/>
+  <text class="h" x="706" y="100">tools/minirv/minirv-gcc：把程序改写成只用 8 条指令</text>
+  <text class="t" x="706" y="120">minirv-npc.mk 把 CC / AS / CXX 换成它；它在普通交叉编译中间插入改写步骤</text>
+
+  <rect class="box" x="706" y="134" width="558" height="50" rx="5"/>
+  <text class="h" x="720" y="155">a. 编译到汇编</text>
+  <text class="tm mono" x="720" y="174">riscv64-linux-gnu-gcc -S  x.c → x.S    （.S 源文件直接复制）</text>
+  <path class="w" d="M985,184 V196"/>
+
+  <rect class="box" x="706" y="198" width="558" height="50" rx="5"/>
+  <text class="h" x="720" y="219">b. sed 展开带符号的访存伪指令</text>
+  <text class="tm mono" x="720" y="238">lw a0, sym   →   la a0, sym;  lw a0, 0(a0)</text>
+  <path class="w" d="M985,248 V260"/>
+
+  <rect class="box" x="706" y="262" width="558" height="88" rx="5"/>
+  <text class="h" x="720" y="283">c. 首行插入 #include "inst-replace.h"</text>
+  <text class="t" x="720" y="303">用同名汇编宏重新定义 jal、beq、sub、sll、and、slt、lb、sh … 等指令，</text>
+  <text class="t" x="720" y="321">每条都展开成只含 add/addi/lui/lw/lbu/sw/sb/jalr 的序列；</text>
+  <text class="t" x="720" y="339">借用 tp、gp 当临时寄存器，按位运算和移位靠查表实现</text>
+  <path class="w" d="M985,350 V362"/>
+
+  <rect class="box" x="706" y="364" width="558" height="50" rx="5"/>
+  <text class="h" x="720" y="385">d. 准备查找表 lut.bin（首次编译时生成一次）</text>
+  <text class="tm mono" x="720" y="404">gen-lut.c → and8/or8/xor8/sll8/srl8/sra8 表，flock 防并发</text>
+  <path class="w" d="M985,414 V426"/>
+
+  <rect class="box" x="706" y="428" width="558" height="50" rx="5"/>
+  <text class="h" x="720" y="449">e. 汇编成目标文件，并标记为 minirv</text>
+  <text class="tm mono" x="720" y="468">gcc -c x.S → x.o；把 ELF e_flags 的一个字节写成 0x80</text>
+
+  <rect x="706" y="494" width="558" height="128" rx="5" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text class="h" x="720" y="515">实例：dummy-minirv-npc.txt 里的改写结果</text>
+  <text class="tm mono" x="720" y="537">jal _trm_init</text><text class="tm mono" x="850" y="537">→  lui  ra,0x80000</text>
+  <text class="tm mono" x="871" y="555">addi ra,ra,48</text>
+  <text class="tm mono" x="871" y="573">jalr ra</text>
+  <text class="tm mono" x="720" y="595">while (1);</text><text class="tm mono" x="850" y="595">→  lui tp,…; addi tp,…; jr tp</text>
+  <text class="t" x="720" y="613">前提：程序不能自己使用 tp、gp（riscv-arch-test 因此无法运行）</text>
+
+  <!-- ================= Right column: NEMU comparison ================= -->
+  <rect x="690" y="766" width="590" height="190" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text class="h" x="706" y="789">对照：ARCH=riscv32-nemu 的 run 目标（platform/nemu.mk）</text>
+  <text class="tm mono" x="706" y="812">make -C $NEMU_HOME ISA=riscv32 run IMG=….bin</text>
+  <text class="tm mono" x="706" y="830">     ARGS="-l nemu-log.txt -b"</text>
+  <text class="t" x="726" y="852">• CC 是普通的 riscv64-linux-gnu-gcc，不做指令改写</text>
+  <text class="t" x="726" y="872">• NEMU 的 load_img() 把 .bin 读到 0x80000000，-b 批处理直接运行</text>
+  <text class="t" x="726" y="892">• 程序结束时 ebreak → NEMUTRAP(pc, a0)</text>
+  <text class="t" x="726" y="912">• 打印 HIT GOOD TRAP（a0 = 0）或 HIT BAD TRAP</text>
+  <text class="t" x="726" y="932">• 步骤 1–5 与左边完全相同，只是 scripts/*.mk 不同</text>
+</svg>

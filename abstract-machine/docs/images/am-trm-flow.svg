@@ -1,0 +1,188 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="820" viewBox="0 0 1400 820">
+  <!-- TRM flow on NEMU and NPC. rev 1 · 2026-12-06. -->
+
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ea580c"/></marker>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .h { font-size: 13.5px; font-weight: 700; }
+      .hs { font-size: 12.5px; font-weight: 700; }
+      .t { font-size: 11.5px; fill: #374151; }
+      .tm { font-size: 11px; fill: #1f2937; }
+      .small { font-size: 10.5px; fill: #4b5563; }
+      .tag { font-size: 10.5px; font-weight: 700; }
+      .colh { font-size: 15px; font-weight: 700; }
+      .w { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .wo { stroke: #ea580c; stroke-width: 1.6; fill: none; marker-end: url(#ao); stroke-dasharray: 6 4; }
+      .wb { stroke: #2563eb; stroke-width: 1.6; fill: none; marker-end: url(#ab); }
+    </style>
+  </defs>
+
+  <rect width="1400" height="820" fill="#ffffff"/>
+  <text xml:space="preserve" class="title" x="20" y="34">TRM：程序如何启动、输出字符、结束</text>
+  <text xml:space="preserve" class="sub" x="20" y="56">上：内存布局（不按比例）；中：执行流程；下：putch 和 halt 分别在 NEMU、NPC 上怎么落地 · 图 rev 1 · 2026-12-06</text>
+  <rect x="40" y="78" width="160" height="40" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="t" x="120.0" y="103" text-anchor="middle">.text（entry 在最前）</text>
+  <rect x="200" y="78" width="100" height="40" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="t" x="250.0" y="103" text-anchor="middle">.rodata</text>
+  <rect x="300" y="78" width="100" height="40" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="t" x="350.0" y="103" text-anchor="middle">.data</text>
+  <rect x="400" y="78" width="100" height="40" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="t" x="450.0" y="103" text-anchor="middle">.bss</text>
+  <rect x="500" y="78" width="180" height="40" rx="0" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.3"/>
+  <text xml:space="preserve" class="t" x="590.0" y="103" text-anchor="middle">栈 32 KiB（向下长）</text>
+  <rect x="680" y="78" width="430" height="40" rx="0" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="t" x="895.0" y="103" text-anchor="middle">堆 heap（klib 的 malloc 从这里分）</text>
+  <path d="M1118,74 l10,48 M1132,74 l10,48" stroke="#94a3b8" stroke-width="1.5"/>
+  <rect x="1150" y="78" width="210" height="40" rx="0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text xml:space="preserve" class="t" x="1255" y="103" text-anchor="middle">设备（MMIO）</text>
+  <path d="M40,118 V128" stroke="#334155" stroke-width="1.2"/>
+  <text xml:space="preserve" class="tm mono" x="40" y="141" text-anchor="start">0x80000000</text>
+  <path d="M500,118 V128" stroke="#334155" stroke-width="1.2"/>
+  <text xml:space="preserve" class="tm mono" x="500" y="141" text-anchor="middle">_stack_top</text>
+  <path d="M680,118 V128" stroke="#334155" stroke-width="1.2"/>
+  <text xml:space="preserve" class="tm mono" x="680" y="141" text-anchor="middle">_stack_pointer = _heap_start</text>
+  <path d="M1110,118 V128" stroke="#334155" stroke-width="1.2"/>
+  <text xml:space="preserve" class="tm mono" x="1110" y="141" text-anchor="middle">PMEM_END</text>
+  <path d="M1150,118 V128" stroke="#334155" stroke-width="1.2"/>
+  <text xml:space="preserve" class="tm mono" x="1150" y="141" text-anchor="start">0xa0000000</text>
+  <text xml:space="preserve" class="small" x="1110" y="157" text-anchor="middle">NEMU：+128 MiB   minirv-npc：+512 KiB</text>
+  <text xml:space="preserve" class="small" x="560" y="157" text-anchor="middle">sp 初值 ↑（linker.ld 中 _stack_pointer）</text>
+  <rect x="20" y="180" width="250" height="108" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="h" x="30" y="200">① _start</text>
+  <text xml:space="preserve" class="small" x="30" y="219">riscv/nemu/start.S（npc 版相同）</text>
+  <text xml:space="preserve" class="tm mono" x="30" y="236">mv  s0, zero</text>
+  <text xml:space="preserve" class="tm mono" x="30" y="253">la  sp, _stack_pointer</text>
+  <text xml:space="preserve" class="tm mono" x="30" y="270">jal _trm_init</text>
+  <rect x="300" y="180" width="250" height="108" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="h" x="310" y="200">② _trm_init()</text>
+  <text xml:space="preserve" class="small" x="310" y="219">platform/nemu/trm.c</text>
+  <text xml:space="preserve" class="tm mono" x="310" y="236">int ret = main(mainargs);</text>
+  <text xml:space="preserve" class="tm mono" x="310" y="253">halt(ret);</text>
+  <text xml:space="preserve" class="small" x="310" y="270">mainargs 来自 make 的 mainargs=</text>
+  <rect x="580" y="180" width="330" height="108" rx="6" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="h" x="590" y="200">③ main(args)：你的程序</text>
+  <text xml:space="preserve" class="t" x="590" y="219">计算：编译成普通指令，由 CPU 执行</text>
+  <text xml:space="preserve" class="t" x="590" y="236">需要库函数时调用 klib（右侧）</text>
+  <text xml:space="preserve" class="t" x="590" y="253">klib 再调用 TRM 的 putch / heap / halt</text>
+  <text xml:space="preserve" class="small" x="590" y="270">return 的值就是结束码</text>
+  <rect x="940" y="180" width="200" height="108" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="h" x="950" y="200">④ halt(code)</text>
+  <text xml:space="preserve" class="t" x="950" y="219">把结束码放进 a0</text>
+  <text xml:space="preserve" class="t" x="950" y="236">执行 ebreak</text>
+  <text xml:space="preserve" class="t" x="950" y="253">（之后的 while(1)</text>
+  <text xml:space="preserve" class="t" x="950" y="270">  不应被执行到）</text>
+  <rect x="1170" y="180" width="210" height="108" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.3"/>
+  <text xml:space="preserve" class="h" x="1180" y="200">klib 依赖 TRM 的地方</text>
+  <text xml:space="preserve" class="tm mono" x="1180" y="219">printf  → putch</text>
+  <text xml:space="preserve" class="tm mono" x="1180" y="235">malloc  → heap</text>
+  <text xml:space="preserve" class="tm mono" x="1180" y="251">panic   → putch, halt(1)</text>
+  <text xml:space="preserve" class="tm mono" x="1180" y="267">assert  → printf, halt(1)</text>
+  <path class="w" d="M270,234 H298"/>
+  <path class="w" d="M550,234 H578"/>
+  <path class="w" d="M910,234 H938"/>
+  <path class="wb" d="M820,180 V172 H1275 V178"/>
+  <rect x="20" y="320" width="670" height="480" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+  <text xml:space="preserve" class="colh" x="34" y="346">putch(ch)：输出一个字符</text>
+  <text xml:space="preserve" class="hs" x="45" y="374" style="fill:#c2410c">NEMU（riscv32-nemu）</text>
+  <text xml:space="preserve" class="hs" x="375" y="374" style="fill:#2563eb">NPC（minirv-npc）</text>
+  <rect x="710" y="320" width="670" height="480" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+  <text xml:space="preserve" class="colh" x="724" y="346">halt(code)：结束程序并报告结果</text>
+  <text xml:space="preserve" class="hs" x="735" y="374" style="fill:#c2410c">NEMU（riscv32-nemu）</text>
+  <text xml:space="preserve" class="hs" x="1065" y="374" style="fill:#2563eb">NPC（minirv-npc）</text>
+  <rect x="35" y="386" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="45" y="408">AM：outb(SERIAL_PORT, ch)</text>
+  <text xml:space="preserve" class="tm mono" x="45" y="427">SERIAL_PORT = 0xa00003f8</text>
+  <text xml:space="preserve" class="t" x="45" y="443">riscv.h：*(volatile uint8_t *)addr = ch</text>
+  <path class="w" d="M190,450 V464"/>
+  <rect x="35" y="466" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="45" y="488">CPU 执行一条 sb 指令</text>
+  <text xml:space="preserve" class="t" x="45" y="507">和写普通内存的指令完全一样</text>
+  <text xml:space="preserve" class="t" x="45" y="523">地址落在设备区，不在 pmem 里</text>
+  <path class="w" d="M190,530 V544"/>
+  <rect x="35" y="546" width="310" height="64" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="45" y="568">paddr_write(addr, 1, ch)</text>
+  <text xml:space="preserve" class="t" x="45" y="587">in_pmem(addr)? → 否</text>
+  <text xml:space="preserve" class="t" x="45" y="603">CONFIG_DEVICE 关闭时 → out_of_bound</text>
+  <path class="w" d="M190,610 V624"/>
+  <rect x="35" y="626" width="310" height="64" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="45" y="648">mmio_write → map_write</text>
+  <text xml:space="preserve" class="t" x="45" y="667">在 maps[] 里找到 "serial"</text>
+  <text xml:space="preserve" class="t" x="45" y="683">写入 space，再调回调函数</text>
+  <path class="w" d="M190,690 V704"/>
+  <rect x="35" y="706" width="310" height="64" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="45" y="728">serial_io_handler(offset = 0)</text>
+  <text xml:space="preserve" class="tm mono" x="45" y="747">putc(ch, stderr)</text>
+  <text xml:space="preserve" class="t" x="45" y="763">字符出现在终端上</text>
+  <rect x="365" y="386" width="310" height="64" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="375" y="408">AM：putch() 目前是空函数</text>
+  <text xml:space="preserve" class="tm mono" x="375" y="427">riscv/npc/trm.c</text>
+  <text xml:space="preserve" class="t" x="375" y="443">所以 NPC 上 printf 没有任何输出</text>
+  <path class="w" d="M520,450 V464"/>
+  <rect x="365" y="466" width="310" height="64" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text xml:space="preserve" class="hs" x="375" y="488">（D5 之后）sb 写串口地址</text>
+  <text xml:space="preserve" class="t" x="375" y="507">和 NEMU 一样，只是普通 store</text>
+  <text xml:space="preserve" class="t" x="375" y="523">地址由你给 NPC 定义</text>
+  <path class="w" d="M520,530 V544"/>
+  <rect x="365" y="546" width="310" height="64" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text xml:space="preserve" class="hs" x="375" y="568">LSU 按地址译码</text>
+  <text xml:space="preserve" class="t" x="375" y="587">RAM 区 → 数据存储器</text>
+  <text xml:space="preserve" class="t" x="375" y="603">设备区 → 串口（目前越界直接 $fatal）</text>
+  <path class="w" d="M520,610 V624"/>
+  <rect x="365" y="626" width="310" height="64" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text xml:space="preserve" class="hs" x="375" y="648">仿真环境把字符打出来</text>
+  <text xml:space="preserve" class="t" x="375" y="667">例如在 DPI-C 回调里 putchar(ch)</text>
+  <text xml:space="preserve" class="t" x="375" y="683">或者用 RTL 实现 UART 模块</text>
+  <rect x="725" y="386" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="735" y="408">AM：nemu_trap(code)</text>
+  <text xml:space="preserve" class="tm mono" x="735" y="427">mv a0, code; ebreak</text>
+  <text xml:space="preserve" class="tm mono" x="735" y="443">platform/nemu/include/nemu.h</text>
+  <path class="w" d="M880,450 V464"/>
+  <rect x="725" y="466" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="735" y="488">inst.c 匹配到 ebreak</text>
+  <text xml:space="preserve" class="tm mono" x="735" y="507">NEMUTRAP(s-&gt;pc, R(10))</text>
+  <text xml:space="preserve" class="t" x="735" y="523">R(10) 就是 a0，即结束码</text>
+  <path class="w" d="M880,530 V544"/>
+  <rect x="725" y="546" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="735" y="568">set_nemu_state(NEMU_END, pc, a0)</text>
+  <text xml:space="preserve" class="t" x="735" y="587">记录 halt_pc 和 halt_ret</text>
+  <text xml:space="preserve" class="tm mono" x="735" y="603">engine/interpreter/hostcall.c</text>
+  <path class="w" d="M880,610 V624"/>
+  <rect x="725" y="626" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="735" y="648">cpu_exec 发现状态不再是 RUNNING</text>
+  <text xml:space="preserve" class="t" x="735" y="667">跳出执行循环，回到 monitor</text>
+  <text xml:space="preserve" class="t" x="735" y="683">批处理模式（-b）下直接退出</text>
+  <path class="w" d="M880,690 V704"/>
+  <rect x="725" y="706" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="735" y="728">halt_ret == 0 ?</text>
+  <text xml:space="preserve" class="tm mono" x="735" y="747">HIT GOOD TRAP : HIT BAD TRAP</text>
+  <text xml:space="preserve" class="t" x="735" y="763">非法指令则是 ABORT</text>
+  <rect x="1055" y="386" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="1065" y="408">AM：a0 = code; ebreak</text>
+  <text xml:space="preserve" class="tm mono" x="1065" y="427">riscv/npc/trm.c（noinline）</text>
+  <text xml:space="preserve" class="t" x="1065" y="443">用寄存器变量把结束码钉在 a0</text>
+  <path class="w" d="M1210,450 V464"/>
+  <rect x="1055" y="466" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="1065" y="488">RTL 译码出 ebreak</text>
+  <text xml:space="preserve" class="tm mono" x="1065" y="507">ysyx_v3_TopProc_minirv.sv</text>
+  <text xml:space="preserve" class="t" x="1065" y="523">ebreak 时调用 DPI-C 函数</text>
+  <path class="w" d="M1210,530 V544"/>
+  <rect x="1055" y="546" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="1065" y="568">C++ 的 sim_exit() 被调用</text>
+  <text xml:space="preserve" class="tm mono" x="1065" y="587">npc/csrc/main_sim.cpp</text>
+  <text xml:space="preserve" class="t" x="1065" y="603">记下 debug_pc 和 a0，结束仿真</text>
+  <path class="w" d="M1210,610 V624"/>
+  <rect x="1055" y="626" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="1065" y="648">检查 pc == halt 地址，且 a0 == 0</text>
+  <text xml:space="preserve" class="t" x="1065" y="667">halt 地址由 run_am.py</text>
+  <text xml:space="preserve" class="t" x="1065" y="683">用 nm 从 ELF 里查出来，+halt= 传入</text>
+  <path class="w" d="M1210,690 V704"/>
+  <rect x="1055" y="706" width="310" height="64" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="1065" y="728">[RESULT] PASS / FAIL</text>
+  <text xml:space="preserve" class="t" x="1065" y="747">超过 +cycles 仍未结束则 TIMEOUT</text>
+</svg>

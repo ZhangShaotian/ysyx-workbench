@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="980" viewBox="0 0 1300 980">
+  <!-- AM run time: memory layout, boot sequence and how NEMU / NPC take over. rev 1, 2026-12-06. -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .sec { font-size: 15px; font-weight: 700; }
+      .h { font-size: 13.5px; font-weight: 700; }
+      .t { font-size: 11.5px; fill: #374151; }
+      .tm { font-size: 11px; fill: #1f2937; }
+      .addr { font-size: 11px; fill: #1e3a8a; }
+      .th { font-size: 12.5px; font-weight: 700; }
+      .td { font-size: 11.5px; fill: #1f2937; }
+      .box { fill: #ffffff; stroke: #475569; stroke-width: 1.3; }
+      .w { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .lead { stroke: #94a3b8; stroke-width: 1; fill: none; }
+    </style>
+  </defs>
+  <rect width="1300" height="980" fill="#ffffff"/>
+
+  <text class="title" x="20" y="34">AM 程序的运行时：内存布局、启动流程，以及 NEMU / NPC 如何接手</text>
+  <text class="sub" x="20" y="56">依据 scripts/linker.ld、am/src/riscv/npc/{start.S,trm.c}、platform/nemu/trm.c、nemu/src、npc/csrc/main_sim.cpp · 图 rev 1 · 2026-12-06</text>
+
+  <!-- ================= Memory map ================= -->
+  <text class="sec" x="40" y="92">① 镜像内存布局（scripts/linker.ld，低地址在上）</text>
+  <rect x="40" y="104" width="230" height="70" fill="#dbeafe" stroke="#475569"/>
+  <text class="h" x="155" y="134" text-anchor="middle">.text</text>
+  <text class="t" x="155" y="154" text-anchor="middle">entry 段（_start）放最前</text>
+  <rect x="40" y="174" width="230" height="36" fill="#e0e7ff" stroke="#475569"/>
+  <text class="h" x="155" y="197" text-anchor="middle">.rodata</text>
+  <rect x="40" y="210" width="230" height="36" fill="#dcfce7" stroke="#475569"/>
+  <text class="h" x="155" y="233" text-anchor="middle">.data</text>
+  <rect x="40" y="246" width="230" height="36" fill="#fef9c3" stroke="#475569"/>
+  <text class="h" x="155" y="269" text-anchor="middle">.bss</text>
+  <rect x="40" y="282" width="230" height="18" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+  <text class="t" x="155" y="295" text-anchor="middle">按 0x1000 对齐的空隙</text>
+  <rect x="40" y="300" width="230" height="86" fill="#ffedd5" stroke="#475569"/>
+  <text class="h" x="155" y="330" text-anchor="middle">栈 32 KiB（0x8000）</text>
+  <text class="t" x="155" y="350" text-anchor="middle">sp 从底部开始</text>
+  <text class="t" x="155" y="368" text-anchor="middle">向低地址增长 ↑</text>
+  <rect x="40" y="396" width="230" height="140" fill="#f3e8ff" stroke="#475569"/>
+  <text class="h" x="155" y="446" text-anchor="middle">堆 heap</text>
+  <text class="t" x="155" y="466" text-anchor="middle">TRM 的 Area heap</text>
+  <text class="t" x="155" y="484" text-anchor="middle">= [_heap_start, PMEM_END)</text>
+  <text class="t" x="155" y="502" text-anchor="middle">留给 malloc 等使用</text>
+
+  <path class="lead" d="M270,104 H290"/>
+  <text class="addr mono" x="296" y="108">0x80000000  _pmem_start</text>
+  <path class="lead" d="M270,174 H290"/>
+  <text class="addr mono" x="296" y="178">_etext</text>
+  <path class="lead" d="M270,246 H290"/>
+  <text class="addr mono" x="296" y="250">_edata，_bss_start</text>
+  <path class="lead" d="M270,300 H290"/>
+  <text class="addr mono" x="296" y="304">_stack_top</text>
+  <path class="lead" d="M270,386 H290"/>
+  <text class="addr mono" x="296" y="390">_stack_pointer = _end</text>
+  <text class="t" x="296" y="406">（sp 初值）</text>
+  <path class="lead" d="M270,396 H290"/>
+  <text class="addr mono" x="296" y="424">_heap_start</text>
+  <path class="lead" d="M290,396 V420"/>
+  <path class="lead" d="M270,536 H290"/>
+  <text class="addr mono" x="296" y="540">PMEM_END</text>
+
+  <rect x="40" y="556" width="470" height="92" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text class="t" x="54" y="578">PMEM_END = _pmem_start + PMEM_SIZE：</text>
+  <text class="tm mono" x="64" y="598">riscv32-nemu : +128 MiB （platform/nemu/include/nemu.h）</text>
+  <text class="tm mono" x="64" y="616">minirv-npc   : +512 KiB （riscv/npc/trm.c，与 v3 的 RAM 一致）</text>
+  <text class="t" x="54" y="638">dummy 实测：_etext = 0x80000058，sp 初值 = 0x80009000</text>
+
+  <!-- ================= Boot sequence ================= -->
+  <text class="sec" x="560" y="92">② 启动到结束（两种平台共用）</text>
+  <rect class="box" x="560" y="104" width="300" height="48" rx="6" style="fill:#f1f5f9"/>
+  <text class="h" x="574" y="124">复位：PC = 0x80000000</text>
+  <text class="t" x="574" y="143">NEMU：RESET_VECTOR；NPC：+base</text>
+  <path class="w" d="M710,152 V168"/>
+  <rect class="box" x="560" y="170" width="300" height="86" rx="6"/>
+  <text class="h" x="574" y="190">_start</text>
+  <text class="tm mono" x="640" y="190">riscv/npc/start.S</text>
+  <text class="tm mono" x="574" y="210">mv  s0, zero</text>
+  <text class="tm mono" x="574" y="228">la  sp, _stack_pointer</text>
+  <text class="tm mono" x="574" y="246">jal _trm_init</text>
+  <path class="w" d="M710,256 V272"/>
+  <rect class="box" x="560" y="274" width="300" height="50" rx="6"/>
+  <text class="h" x="574" y="294">_trm_init()</text>
+  <text class="tm mono" x="670" y="294">trm.c</text>
+  <text class="tm mono" x="574" y="314">int ret = main(mainargs);</text>
+  <path class="w" d="M710,324 V340"/>
+  <rect class="box" x="560" y="342" width="300" height="50" rx="6" style="fill:#eef2ff"/>
+  <text class="h" x="574" y="362">main(args)</text>
+  <text class="t" x="574" y="382">用户程序（如 cpu-tests/tests/dummy.c）</text>
+  <path class="w" d="M710,392 V408"/>
+  <rect class="box" x="560" y="410" width="300" height="86" rx="6" style="fill:#fff7ed;stroke:#ea580c;stroke-width:2"/>
+  <text class="h" x="574" y="430">halt(ret)</text>
+  <text class="tm mono" x="650" y="430">trm.c</text>
+  <text class="tm mono" x="574" y="450">a0 = ret        # 退出码</text>
+  <text class="tm mono" x="574" y="468">ebreak          # 通知"平台"</text>
+  <text class="tm mono" x="574" y="486">while (1);      # 不应到达</text>
+
+  <text class="t" x="574" y="524">程序里出错时（如 check() 失败）也是</text>
+  <text class="t" x="574" y="542">调用 halt(1)，只是 a0 ≠ 0</text>
+
+  <path class="w" d="M860,440 H900 V160 H920"/>
+  <path class="w" d="M900,440 V360 H920"/>
+
+  <!-- ================= Who takes over ================= -->
+  <text class="sec" x="920" y="92">③ ebreak 之后由谁接手</text>
+  <rect x="920" y="104" width="360" height="170" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4"/>
+  <text class="h" x="934" y="126">NEMU（软件模拟）</text>
+  <text class="tm mono" x="934" y="148">isa/riscv32/inst.c：</text>
+  <text class="tm mono" x="944" y="166">INSTPAT(… ebreak …, NEMUTRAP(pc, R(10)))</text>
+  <text class="t" x="934" y="188">→ nemu_state 设为 END，halt_ret = a0</text>
+  <text class="tm mono" x="934" y="210">cpu/cpu-exec.c：</text>
+  <text class="t" x="944" y="230">a0 == 0 → HIT GOOD TRAP（绿色）</text>
+  <text class="t" x="944" y="250">a0 != 0 → HIT BAD TRAP（红色）</text>
+
+  <rect x="920" y="290" width="360" height="244" rx="6" fill="#fff7ed" stroke="#ea580c" stroke-width="1.8"/>
+  <text class="h" x="934" y="312">NPC（RTL 仿真）</text>
+  <text class="tm mono" x="934" y="334">ysyx_v3_TopProc_minirv.sv：</text>
+  <text class="t" x="944" y="354">inst == 0x00100073 → 调用 DPI-C sim_exit()</text>
+  <text class="tm mono" x="934" y="376">csrc/main_sim.cpp：</text>
+  <text class="t" x="944" y="396">sim_exit() 记下 debug_pc 和 x10（a0），</text>
+  <text class="t" x="944" y="414">设置 gotFinish，仿真循环停止</text>
+  <text class="t" x="944" y="436">pc == +halt 且 a0 == 0 → [RESULT] PASS</text>
+  <text class="t" x="944" y="456">否则 → [RESULT] FAIL</text>
+  <text class="t" x="944" y="476">跑满 CYCLES 仍未 ebreak → TIMEOUT</text>
+  <text class="t" x="934" y="502">相当于 NPC 版的 HIT GOOD / BAD TRAP，</text>
+  <text class="t" x="934" y="518">进程退出码 0 / 1 交给上层 Makefile</text>
+
+  <!-- ================= Comparison table ================= -->
+  <text class="sec" x="40" y="690">④ 同一个 AM 程序，在两个平台上分别由谁负责</text>
+  <rect x="40" y="702" width="1240" height="26" fill="#e2e8f0"/>
+  <text class="th" x="52" y="720">环节</text>
+  <text class="th" x="222" y="720">NEMU（ARCH=riscv32-nemu）</text>
+  <text class="th" x="762" y="720">NPC（ARCH=minirv-npc）</text>
+
+  <g>
+    <text class="td" x="52" y="750">装载程序</text>
+    <text class="td" x="222" y="750">monitor.c 的 load_img()：fread .bin 到客户内存 0x80000000</text>
+    <text class="td" x="762" y="750">run_am.py 转 .hex；ROM、RAM 各自 $readmemh 装同一份镜像</text>
+    <path class="lead" d="M40,760 H1280"/>
+    <text class="td" x="52" y="780">取指 / 访存</text>
+    <text class="td" x="222" y="780">paddr_read/write → pmem 数组；越界且开启 CONFIG_DEVICE 时走 MMIO</text>
+    <text class="td" x="762" y="780">RTL 中的指令 ROM / 数据 RAM 数组（512 KiB），越界 $fatal</text>
+    <path class="lead" d="M40,790 H1280"/>
+    <text class="td" x="52" y="810">指令集</text>
+    <text class="td" x="222" y="810">rv32im_zicsr，编译器生成什么就执行什么</text>
+    <text class="td" x="762" y="810">只认 8 条 minirv 指令 + ebreak，其余由 minirv-gcc 事先改写</text>
+    <path class="lead" d="M40,820 H1280"/>
+    <text class="td" x="52" y="840">结束与判定</text>
+    <text class="td" x="222" y="840">ebreak → NEMUTRAP → HIT GOOD / BAD TRAP</text>
+    <text class="td" x="762" y="840">ebreak → DPI-C sim_exit() → [RESULT] PASS / FAIL / TIMEOUT</text>
+    <path class="lead" d="M40,850 H1280"/>
+    <text class="td" x="52" y="870">putch 输出字符</text>
+    <text class="td" x="222" y="870">outb(0xa00003f8) 写串口 MMIO（当前 nemu/.config 未开 CONFIG_DEVICE）</text>
+    <text class="td" x="762" y="870">空函数，什么也不输出（D5 再实现）</text>
+    <path class="lead" d="M40,880 H1280"/>
+    <text class="td" x="52" y="900">IOE 设备</text>
+    <text class="td" x="222" y="900">platform/nemu/ioe/*：通过 0xa0000000 起的 MMIO 访问设备</text>
+    <text class="td" x="762" y="900">riscv/npc/ioe.c、timer.c、input.c：目前只返回 0 的桩函数</text>
+    <path class="lead" d="M40,910 H1280"/>
+    <text class="td" x="52" y="930">在哪里改</text>
+    <text class="td" x="222" y="930">am/src/platform/nemu/ 与 nemu/src/</text>
+    <text class="td" x="762" y="930">am/src/riscv/npc/ 与 npc/（RTL、csrc、scripts）</text>
+  </g>
+  <path class="lead" d="M210,702 V940"/>
+  <path class="lead" d="M750,702 V940"/>
+</svg>

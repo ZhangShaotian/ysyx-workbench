@@ -8,6 +8,8 @@
 !*.sh
 !*.py
 !*.mk
+!*.md
+!*.svg
 !Makefile
 !README
 !LICENSE

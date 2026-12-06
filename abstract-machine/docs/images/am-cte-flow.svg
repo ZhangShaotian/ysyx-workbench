@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="920" viewBox="0 0 1400 920">
+  <!-- CTE trap round trip. rev 1 · 2026-12-06. -->
+
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ea580c"/></marker>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .h { font-size: 13.5px; font-weight: 700; }
+      .hs { font-size: 12.5px; font-weight: 700; }
+      .t { font-size: 11.5px; fill: #374151; }
+      .tm { font-size: 11px; fill: #1f2937; }
+      .small { font-size: 10.5px; fill: #4b5563; }
+      .tag { font-size: 10.5px; font-weight: 700; }
+      .colh { font-size: 15px; font-weight: 700; }
+      .w { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .wo { stroke: #ea580c; stroke-width: 1.6; fill: none; marker-end: url(#ao); stroke-dasharray: 6 4; }
+      .wb { stroke: #2563eb; stroke-width: 1.6; fill: none; marker-end: url(#ab); }
+    </style>
+  </defs>
+
+  <rect width="1400" height="920" fill="#ffffff"/>
+  <text xml:space="preserve" class="title" x="20" y="34">CTE：一次 yield() 的完整往返</text>
+  <text xml:space="preserve" class="sub" x="20" y="56">左：按时间顺序的 8 步，色块表示由谁执行；右：trap.S 在栈上构造的 Context；下：NEMU / NPC 需要补的部分 · 图 rev 1 · 2026-12-06</text>
+  <rect x="20" y="76" width="760" height="68" rx="6" fill="#fefce8" stroke="#ca8a04" stroke-width="1.3"/>
+  <rect x="30" y="85" width="92" height="20" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tag" x="76" y="99" text-anchor="middle" style="fill:#a16207">AM · C</text>
+  <text xml:space="preserve" class="hs" x="134" y="100">0  cte_init(handler)：只做一次</text>
+  <text xml:space="preserve" class="tm mono" x="134" y="122">csrw mtvec, __am_asm_trap</text>
+  <text xml:space="preserve" class="t" x="134" y="139">user_handler = handler（记下 OS 的回调）</text>
+  <path class="w" d="M400,144 V158"/>
+  <rect x="20" y="160" width="760" height="68" rx="6" fill="#fefce8" stroke="#ca8a04" stroke-width="1.3"/>
+  <rect x="30" y="169" width="92" height="20" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tag" x="76" y="183" text-anchor="middle" style="fill:#a16207">AM · C</text>
+  <text xml:space="preserve" class="hs" x="134" y="184">1  yield()</text>
+  <text xml:space="preserve" class="tm mono" x="134" y="206">li a7, -1;  ecall</text>
+  <text xml:space="preserve" class="t" x="134" y="223">rv32e 没有 a7，改用 a5（见 cte.c 的 #ifdef）</text>
+  <path class="w" d="M400,228 V242"/>
+  <rect x="20" y="244" width="760" height="68" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="1.3"/>
+  <rect x="30" y="253" width="92" height="20" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tag" x="76" y="267" text-anchor="middle" style="fill:#be123c">硬件 / NEMU</text>
+  <text xml:space="preserve" class="hs" x="134" y="268">2  ecall 的硬件动作</text>
+  <text xml:space="preserve" class="tm mono" x="134" y="290">mepc ← pc;  mcause ← 11;  pc ← mtvec</text>
+  <text xml:space="preserve" class="t" x="134" y="307">NEMU 中由 isa_raise_intr(11, pc) 完成并返回 mtvec</text>
+  <path class="w" d="M400,312 V326"/>
+  <rect x="20" y="328" width="760" height="68" rx="6" fill="#fdf4ff" stroke="#a855f7" stroke-width="1.3"/>
+  <rect x="30" y="337" width="92" height="20" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tag" x="76" y="351" text-anchor="middle" style="fill:#7e22ce">AM · 汇编</text>
+  <text xml:space="preserve" class="hs" x="134" y="352">3  trap.S：保存现场</text>
+  <text xml:space="preserve" class="tm mono" x="134" y="374">addi sp, sp, -CONTEXT_SIZE</text>
+  <text xml:space="preserve" class="t" x="134" y="391">存 x1、x3–x31，再存 mcause / mstatus / mepc</text>
+  <path class="w" d="M400,396 V410"/>
+  <rect x="20" y="412" width="760" height="68" rx="6" fill="#fefce8" stroke="#ca8a04" stroke-width="1.3"/>
+  <rect x="30" y="421" width="92" height="20" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tag" x="76" y="435" text-anchor="middle" style="fill:#a16207">AM · C</text>
+  <text xml:space="preserve" class="hs" x="134" y="436">4  __am_irq_handle(Context *c)</text>
+  <text xml:space="preserve" class="t" x="134" y="458">c 就是此时的 sp：栈上这块内存被当成 Context</text>
+  <text xml:space="preserve" class="t" x="134" y="475" style="fill:#c2410c">待实现：按 mcause（和 a7）识别出 EVENT_YIELD</text>
+  <path class="w" d="M400,480 V494"/>
+  <rect x="20" y="496" width="760" height="68" rx="6" fill="#ecfeff" stroke="#0891b2" stroke-width="1.3"/>
+  <rect x="30" y="505" width="92" height="20" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tag" x="76" y="519" text-anchor="middle" style="fill:#0e7490">OS / 程序</text>
+  <text xml:space="preserve" class="hs" x="134" y="520">5  user_handler(ev, c)</text>
+  <text xml:space="preserve" class="t" x="134" y="542">OS 处理事件，返回「要恢复的」Context *</text>
+  <text xml:space="preserve" class="t" x="134" y="559">返回另一个线程的 Context → 就是上下文切换</text>
+  <path class="w" d="M400,564 V578"/>
+  <rect x="20" y="580" width="760" height="68" rx="6" fill="#fdf4ff" stroke="#a855f7" stroke-width="1.3"/>
+  <rect x="30" y="589" width="92" height="20" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tag" x="76" y="603" text-anchor="middle" style="fill:#7e22ce">AM · 汇编</text>
+  <text xml:space="preserve" class="hs" x="134" y="604">6  trap.S：恢复现场</text>
+  <text xml:space="preserve" class="tm mono" x="134" y="626">csrw mstatus / mepc;  弹出 x1–x31</text>
+  <text xml:space="preserve" class="tm mono" x="134" y="643">addi sp, sp, CONTEXT_SIZE</text>
+  <path class="w" d="M400,648 V662"/>
+  <rect x="20" y="664" width="760" height="68" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="1.3"/>
+  <rect x="30" y="673" width="92" height="20" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tag" x="76" y="687" text-anchor="middle" style="fill:#be123c">硬件 / NEMU</text>
+  <text xml:space="preserve" class="hs" x="134" y="688">7  mret</text>
+  <text xml:space="preserve" class="tm mono" x="134" y="710">pc ← mepc</text>
+  <text xml:space="preserve" class="t" x="134" y="727" style="fill:#c2410c">mepc 是 ecall 自己的地址，软件要让它 +4，否则会无限 yield</text>
+  <path class="wb" d="M780,698 H800 V194 H782"/>
+  <text xml:space="preserve" class="tag" x="806" y="442" style="fill:#2563eb">回到 yield</text>
+  <text xml:space="preserve" class="tag" x="806" y="458" style="fill:#2563eb">之后继续执行</text>
+  <rect x="900" y="76" width="480" height="500" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="hs" x="914" y="100">trap.S 在栈上构造的 Context（rv32，NR_REGS = 32）</text>
+  <text xml:space="preserve" class="hs" x="914" y="126">偏移</text>
+  <text xml:space="preserve" class="hs" x="984" y="126">内容</text>
+  <text xml:space="preserve" class="hs" x="1160" y="126">由谁写入</text>
+  <rect x="970" y="136" width="180" height="30" rx="0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text xml:space="preserve" class="tm mono" x="914" y="156">+0</text>
+  <text xml:space="preserve" class="tm mono" x="982" y="156">gpr[0]  (x0)</text>
+  <text xml:space="preserve" class="t" x="1160" y="156">不保存（恒为 0）</text>
+  <rect x="970" y="166" width="180" height="30" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="914" y="186">+4</text>
+  <text xml:space="preserve" class="tm mono" x="982" y="186">gpr[1]  (ra)</text>
+  <text xml:space="preserve" class="t" x="1160" y="186">PUSH(1)</text>
+  <rect x="970" y="196" width="180" height="30" rx="0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text xml:space="preserve" class="tm mono" x="914" y="216">+8</text>
+  <text xml:space="preserve" class="tm mono" x="982" y="216">gpr[2]  (sp)</text>
+  <text xml:space="preserve" class="t" x="1160" y="216">不保存（OFFSET_SP 预留）</text>
+  <rect x="970" y="226" width="180" height="30" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="914" y="246">+12</text>
+  <text xml:space="preserve" class="tm mono" x="982" y="246">gpr[3]  (gp)</text>
+  <text xml:space="preserve" class="t" x="1160" y="246">PUSH(3)</text>
+  <rect x="970" y="256" width="180" height="30" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="914" y="276">…</text>
+  <text xml:space="preserve" class="tm mono" x="982" y="276">…</text>
+  <text xml:space="preserve" class="t" x="1160" y="276">…</text>
+  <rect x="970" y="286" width="180" height="30" rx="0" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="914" y="306">+124</text>
+  <text xml:space="preserve" class="tm mono" x="982" y="306">gpr[31] (t6)</text>
+  <text xml:space="preserve" class="t" x="1160" y="306">PUSH(31)</text>
+  <rect x="970" y="316" width="180" height="30" rx="0" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="914" y="336">+128</text>
+  <text xml:space="preserve" class="tm mono" x="982" y="336">mcause</text>
+  <text xml:space="preserve" class="t" x="1160" y="336">csrr t0, mcause; STORE</text>
+  <rect x="970" y="346" width="180" height="30" rx="0" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="914" y="366">+132</text>
+  <text xml:space="preserve" class="tm mono" x="982" y="366">mstatus</text>
+  <text xml:space="preserve" class="t" x="1160" y="366">csrr t1, mstatus; STORE</text>
+  <rect x="970" y="376" width="180" height="30" rx="0" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.3"/>
+  <text xml:space="preserve" class="tm mono" x="914" y="396">+136</text>
+  <text xml:space="preserve" class="tm mono" x="982" y="396">mepc</text>
+  <text xml:space="preserve" class="t" x="1160" y="396">csrr t2, mepc; STORE</text>
+  <text xml:space="preserve" class="small" x="914" y="428">sp（= __am_irq_handle 的参数 c）指向 +0 处</text>
+  <text xml:space="preserve" class="small" x="914" y="446">CONTEXT_SIZE = (NR_REGS + 3) × XLEN = 140 字节</text>
+  <text xml:space="preserve" class="small" x="914" y="464">rv32e（NR_REGS = 16）时 mcause/mstatus/mepc 在 +64/+68/+72</text>
+  <rect x="910" y="478" width="460" height="76" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.3"/>
+  <text xml:space="preserve" class="t" x="920" y="500">arch/riscv.h 中 struct Context 目前的成员顺序：</text>
+  <text xml:space="preserve" class="tm mono" x="920" y="519">mepc, mcause, gpr[NR_REGS], mstatus, pdir</text>
+  <text xml:space="preserve" class="t" x="920" y="540" style="fill:#c2410c">与上表不一致（文件里标了 TODO），这是 PA3 的必做题</text>
+  <rect x="20" y="760" width="680" height="146" rx="6" fill="#fff7ed" stroke="#f97316" stroke-width="1.3"/>
+  <text xml:space="preserve" class="h" x="30" y="780">NEMU 要补的（PA3）</text>
+  <text xml:space="preserve" class="t" x="30" y="799">· isa-def.h：CPU_state 目前只有 gpr 和 pc，加上 mtvec / mepc / mstatus / mcause</text>
+  <text xml:space="preserve" class="t" x="30" y="816">· inst.c：目前只有 ebreak，要加 csrrw / csrrs、ecall、mret</text>
+  <text xml:space="preserve" class="t" x="30" y="833">· system/intr.c：isa_raise_intr(NO, epc) 写 mepc、mcause，返回 mtvec</text>
+  <text xml:space="preserve" class="t" x="30" y="850">· 为了 DiffTest，mstatus 初值设为 0x1800（讲义要求）</text>
+  <text xml:space="preserve" class="t" x="30" y="867">· PA4 的时钟中断：isa_query_intr()、dev_raise_intr()、mstatus.MIE</text>
+  <text xml:space="preserve" class="t" x="30" y="884">验证：am-tests  mainargs=i（需要 IOE + CTE），kernels/yield-os</text>
+  <rect x="720" y="760" width="660" height="146" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text xml:space="preserve" class="h" x="730" y="780">NPC 侧</text>
+  <text xml:space="preserve" class="t" x="730" y="799">· minirv-npc：只有 8 条指令，没有 CSR、ecall、mret，</text>
+  <text xml:space="preserve" class="t" x="730" y="816">  riscv/npc/cte.c 和 trap.S 虽然被编译进来，但无法工作</text>
+  <text xml:space="preserve" class="t" x="730" y="833">· riscv32e-npc（之后的阶段）：NPC 要实现 Zicsr 和</text>
+  <text xml:space="preserve" class="t" x="730" y="850">  ecall / mret，硬件动作与左边第 2、7 步完全相同</text>
+  <text xml:space="preserve" class="t" x="730" y="867">· AM 代码几乎不用改：riscv/npc/cte.c 与 nemu 版相同，</text>
+  <text xml:space="preserve" class="t" x="730" y="884">  trap.S 多留了一格（为 VME 的 pdir 预留）</text>
+</svg>
