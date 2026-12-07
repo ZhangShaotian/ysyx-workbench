@@ -1,0 +1,216 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1400" height="1100" viewBox="0 0 1400 1100">
+  <!-- Deep dive, figure 4: the NPC side of the run: C++ harness, v3 single-cycle datapath, and the ebreak cycle. Verified 2026-12-07. -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; white-space: pre; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .sec { font-size: 15px; font-weight: 700; }
+      .h { font-size: 13px; font-weight: 700; }
+      .t { font-size: 11.5px; fill: #374151; }
+      .tm { font-size: 10.8px; fill: #1f2937; }
+      .sig { font-size: 10.5px; fill: #1e3a8a; }
+      .red { font-size: 11.5px; fill: #b91c1c; font-weight: 700; }
+      .w { stroke: #334155; stroke-width: 1.5; fill: none; marker-end: url(#a); }
+      .rw { stroke: #b91c1c; stroke-width: 1.6; fill: none; marker-end: url(#r); }
+      .grid { stroke: #e2e8f0; stroke-width: 1; }
+      .wave { stroke: #1e293b; stroke-width: 1.6; fill: none; }
+    </style>
+  </defs>
+  <rect width="1400" height="1100" fill="#ffffff"/>
+
+  <text class="title" x="20" y="34">NPC 一侧：C++ 测试平台、v3 单周期数据通路，以及 ebreak 那一拍发生了什么</text>
+  <text class="sub" x="20" y="56">依据 npc/csrc/main_sim.cpp、vsrc/ysyx_24080034_npc/v3_proc_minirv/**、Verilator 5.020 生成的 obj_dir 代码，以及 dummy 的实际输出。</text>
+
+  <!-- ============ harness ============ -->
+  <text class="sec" x="30" y="90">① main_sim.cpp（v3 分支）</text>
+  <rect x="30" y="102" width="420" height="440" rx="6" fill="#f8fafc" stroke="#475569"/>
+  <text class="tm mono" x="44" y="124">main(argc, argv):</text>
+  <text class="tm mono" x="44" y="142">  解析 +halt=%x → expected_halt, check_halt</text>
+  <text class="tm mono" x="44" y="158">  解析 +cycles=%u → max_cycles（默认 1000）</text>
+  <text class="tm mono" x="44" y="176">  sim_init(argc, argv, argv[1]):</text>
+  <text class="tm mono" x="44" y="192">    contextp = new VerilatedContext</text>
+  <text class="tm mono" x="44" y="208">    contextp-&gt;commandArgs(argc, argv)</text>
+  <text class="t" x="70" y="225">  ↑ 让 RTL 里的 $value$plusargs 读得到 +hex/+base</text>
+  <text class="tm mono" x="44" y="242">    top = new Vysyx_v3_TopProc_minirv</text>
+  <text class="t" x="70" y="259">  ↑ initial 块（$readmemh、打补丁）要等第一次 eval()</text>
+  <text class="tm mono" x="44" y="276">    top-&gt;trace(tfp, 99); tfp-&gt;open(wave)</text>
+  <text class="tm mono" x="44" y="298">  复位: rstn=1 eval; rstn=0 eval; rstn=1 eval</text>
+  <text class="t" x="70" y="315">  ↑ 第一次 eval 先跑 initial；异步复位不需要时钟</text>
+  <text class="tm mono" x="44" y="336">  for (; cycles &lt; max &amp;&amp; !gotFinish(); ++cycles)</text>
+  <text class="tm mono" x="44" y="352">    clk=0; eval; time++; dump</text>
+  <text class="tm mono" x="44" y="368">    clk=1; eval; time++; dump   ← 一条指令</text>
+  <text class="tm mono" x="44" y="390">  printf [STATE] cycles pc x0..x31</text>
+  <text class="tm mono" x="44" y="406">  if check_halt:</text>
+  <text class="tm mono" x="44" y="422">    !gotFinish      → TIMEOUT, result=1</text>
+  <text class="tm mono" x="44" y="438">    exit_pc!=halt ||</text>
+  <text class="tm mono" x="44" y="454">    exit_a0!=0      → FAIL,    result=1</text>
+  <text class="tm mono" x="44" y="470">    否则             → PASS,    result=0</text>
+  <text class="tm mono" x="44" y="490">  sim_cleanup(); return result;</text>
+  <rect x="44" y="504" width="392" height="28" rx="4" fill="#fef2f2" stroke="#b91c1c"/>
+  <text class="t" x="54" y="523">result 就是进程退出码 → run_image.py → make sim → …</text>
+
+  <!-- ============ datapath ============ -->
+  <text class="sec" x="480" y="90">② ysyx_v3_TopProc_minirv：哈佛结构单周期数据通路</text>
+  <rect x="480" y="102" width="890" height="440" rx="6" fill="#ffffff" stroke="#475569"/>
+
+  <!-- PC -->
+  <rect x="500" y="200" width="100" height="70" rx="4" fill="#dbeafe" stroke="#1d4ed8"/>
+  <text class="h" x="550" y="226" text-anchor="middle">PC</text>
+  <text class="t" x="550" y="244" text-anchor="middle">pc_file</text>
+  <text class="t" x="550" y="261" text-anchor="middle">复位值 = base</text>
+
+  <!-- ROM -->
+  <rect x="640" y="180" width="140" height="110" rx="4" fill="#fef9c3" stroke="#a16207"/>
+  <text class="h" x="710" y="202" text-anchor="middle">指令 ROM</text>
+  <text class="t" x="710" y="220" text-anchor="middle">inst_mem</text>
+  <text class="t" x="710" y="238" text-anchor="middle">131072 × 32 bit</text>
+  <text class="t" x="710" y="256" text-anchor="middle">组合读</text>
+  <text class="t" x="710" y="274" text-anchor="middle">越界/未对齐 $fatal</text>
+
+  <!-- decoder -->
+  <rect x="820" y="180" width="120" height="110" rx="4" fill="#ede9fe" stroke="#6d28d9"/>
+  <text class="h" x="880" y="202" text-anchor="middle">译码器</text>
+  <text class="t" x="880" y="220" text-anchor="middle">8 条 + ebreak</text>
+  <text class="t" x="880" y="238" text-anchor="middle">is_add is_bru</text>
+  <text class="t" x="880" y="256" text-anchor="middle">is_load is_store</text>
+  <text class="t" x="880" y="274" text-anchor="middle">is_byte wr_en valid</text>
+
+  <!-- regfile -->
+  <rect x="980" y="180" width="110" height="110" rx="4" fill="#dcfce7" stroke="#15803d"/>
+  <text class="h" x="1035" y="202" text-anchor="middle">寄存器堆</text>
+  <text class="t" x="1035" y="220" text-anchor="middle">32 × 32 bit</text>
+  <text class="t" x="1035" y="238" text-anchor="middle">2 读 1 写</text>
+  <text class="t" x="1035" y="256" text-anchor="middle">x0 恒为 0</text>
+  <text class="t" x="1035" y="274" text-anchor="middle">debug_regs 引出</text>
+
+  <!-- ALU -->
+  <rect x="1130" y="180" width="100" height="110" rx="4" fill="#ffedd5" stroke="#c2410c"/>
+  <text class="h" x="1180" y="202" text-anchor="middle">ALU</text>
+  <text class="t" x="1180" y="222" text-anchor="middle">只有加法</text>
+  <text class="t" x="1180" y="242" text-anchor="middle">rs1 +</text>
+  <text class="t" x="1180" y="260" text-anchor="middle">(is_add ?</text>
+  <text class="t" x="1180" y="278" text-anchor="middle">rs2 : imm)</text>
+
+  <!-- RAM -->
+  <rect x="1260" y="180" width="100" height="110" rx="4" fill="#fef9c3" stroke="#a16207"/>
+  <text class="h" x="1310" y="202" text-anchor="middle">数据 RAM</text>
+  <text class="t" x="1310" y="220" text-anchor="middle">data_mem</text>
+  <text class="t" x="1310" y="238" text-anchor="middle">组合读</text>
+  <text class="t" x="1310" y="256" text-anchor="middle">同步字节写</text>
+  <text class="t" x="1310" y="274" text-anchor="middle">wstrb</text>
+
+  <path class="w" d="M600,235 L640,235"/><text class="sig" x="606" y="228">pc</text>
+  <path class="w" d="M780,235 L820,235"/><text class="sig" x="786" y="228">inst</text>
+  <path class="w" d="M940,235 L980,235"/><text class="sig" x="944" y="228">rs1/rs2</text>
+  <path class="w" d="M1090,235 L1130,235"/><text class="sig" x="1094" y="228">rdata</text>
+  <path class="w" d="M1230,235 L1260,235"/>
+  <text class="sig" x="1218" y="174">alu_out = 访存地址</text>
+
+  <!-- imm path -->
+  <path class="w" d="M880,290 L880,318 L1160,318 L1160,290"/>
+  <text class="sig" x="960" y="312">imm（lui 时 rs1 被强制为 x0）</text>
+
+  <!-- writeback mux -->
+  <rect x="1150" y="360" width="200" height="70" rx="4" fill="#f1f5f9" stroke="#475569"/>
+  <text class="h" x="1250" y="382" text-anchor="middle">写回选择</text>
+  <text class="tm mono" x="1162" y="402">is_load ? load_data :</text>
+  <text class="tm mono" x="1162" y="418">is_bru ? pc+4 : alu_out</text>
+  <path class="w" d="M1310,290 L1310,360"/><text class="sig" x="1316" y="330">load_data</text>
+  <path class="w" d="M1150,395 L1035,395 L1035,290"/><text class="sig" x="1044" y="388">prf_wdata（posedge 写入）</text>
+
+  <!-- jalr path -->
+  <path class="w" d="M1180,290 L1180,340 L760,340 L760,460 L550,460 L550,270"/>
+  <text class="sig" x="770" y="358">bru_target = {alu_out[31:1], 1'b0}（jalr）</text>
+  <text class="sig" x="560" y="452">pc_select = is_bru ? 跳转 : pc+4</text>
+
+  <!-- ebreak detector -->
+  <rect x="500" y="478" width="560" height="58" rx="4" fill="#fef2f2" stroke="#b91c1c"/>
+  <text class="tm mono" x="512" y="496">always @(posedge clk) if (rstn) begin</text>
+  <text class="tm mono" x="512" y="512">  if (!valid) $fatal(…"Unsupported instruction"…);</text>
+  <text class="tm mono" x="512" y="530">  if (inst == 32'h00100073) begin $display(…); sim_exit(); end</text>
+  <path class="rw" d="M1060,506 L1094,506"/>
+  <text class="red" x="1100" y="500">import "DPI-C"</text>
+  <text class="red" x="1100" y="518">function void sim_exit();</text>
+
+  <text class="t" x="500" y="126">取指和访存是两块独立存储（哈佛结构），都在 initial 块里 $readmemh 同一个 .hex：</text>
+  <text class="t" x="500" y="144">ROM 先填满 NOP(0x00000013) 再装镜像，若有 +halt 就把该字改成 ebreak；RAM 先填 0 再装镜像。</text>
+  <text class="t" x="500" y="162">地址映射：word_idx = (addr − base) &gt;&gt; 2；store 只改 RAM，所以不支持自修改代码。</text>
+
+  <!-- ============ DPI section ============ -->
+  <text class="sec" x="30" y="580">③ ebreak 的那一拍：为什么 [RESULT] 里 halt_pc=80000020，而 [STATE] 里 pc=80000024</text>
+  <rect x="30" y="592" width="640" height="240" rx="6" fill="#f8fafc" stroke="#475569"/>
+  <text class="h" x="46" y="614">Verilator 生成的 _eval_nba()（clk 0→1 那次 eval）里的实际顺序</text>
+  <text class="t" x="46" y="638">1. _nba_sequent__TOP__0：只敏感于 posedge clk 的块（断言、ebreak 检测、RAM 写）</text>
+  <text class="t" x="66" y="656">inst == 0x00100073 → VL_WRITEF("[DPI-C] …") → sim_exit()：</text>
+  <text class="tm mono" x="66" y="674">exit_pc = top-&gt;debug_pc;         // 0x80000020（端口还是旧值）</text>
+  <text class="tm mono" x="66" y="690">exit_a0 = top-&gt;debug_regs[10];   // 0（main 的返回值）</text>
+  <text class="tm mono" x="66" y="706">contextp-&gt;gotFinish(true);       // 只是置标志，不会中断 eval</text>
+  <text class="t" x="46" y="728">2. _nba_sequent__TOP__1：posedge clk or negedge rstn 的块（PC、寄存器堆）</text>
+  <text class="t" x="66" y="746">pc_out ← is_bru ? target : pc+4 = 0x80000024</text>
+  <text class="t" x="46" y="766">3. _nba_comb：重算组合逻辑，debug_pc 端口这时才变成 0x80000024</text>
+  <text class="t" x="46" y="786">4. 回到 main：++cycles = 19，!gotFinish() 为假 → 退出循环</text>
+  <text class="t" x="46" y="806">5. [STATE] 读的是第 3 步之后的端口值，[RESULT] 用的是第 1 步保存的值</text>
+  <text class="red" x="46" y="826">依赖调度顺序不够稳健；更好的写法是 sim_exit(pc_out, rf[10]) 直接传参</text>
+
+  <!-- timing -->
+  <rect x="690" y="592" width="680" height="240" rx="6" fill="#ffffff" stroke="#475569"/>
+  <text class="h" x="706" y="614">dummy 最后 4 个周期的时序（单周期 CPU：一拍一条）</text>
+  <text class="tm" x="706" y="650">clk</text>
+  <path class="wave" d="M780,656 L800,656 L800,636 L850,636 L850,656 L900,656 L900,636 L950,636 L950,656 L1000,656 L1000,636 L1050,636 L1050,656 L1100,656 L1100,636 L1150,636 L1150,656 L1200,656 L1200,636 L1250,636"/>
+  <line class="grid" x1="800" y1="626" x2="800" y2="812"/>
+  <line class="grid" x1="900" y1="626" x2="900" y2="812"/>
+  <line class="grid" x1="1000" y1="626" x2="1000" y2="812"/>
+  <line class="grid" x1="1100" y1="626" x2="1100" y2="812"/>
+  <line class="grid" x1="1200" y1="626" x2="1200" y2="812"/>
+  <text class="tm" x="706" y="690">pc</text>
+  <rect x="800" y="676" width="100" height="22" fill="#dbeafe" stroke="#1d4ed8"/><text class="tm mono" x="850" y="691" text-anchor="middle">80000050</text>
+  <rect x="900" y="676" width="100" height="22" fill="#dbeafe" stroke="#1d4ed8"/><text class="tm mono" x="950" y="691" text-anchor="middle">80000054</text>
+  <rect x="1000" y="676" width="100" height="22" fill="#fee2e2" stroke="#b91c1c"/><text class="tm mono" x="1050" y="691" text-anchor="middle">80000020</text>
+  <rect x="1100" y="676" width="100" height="22" fill="#e2e8f0" stroke="#64748b"/><text class="tm mono" x="1150" y="691" text-anchor="middle">80000024</text>
+  <text class="tm" x="706" y="726">inst</text>
+  <text class="tm mono" x="850" y="726" text-anchor="middle">addi ra</text>
+  <text class="tm mono" x="950" y="726" text-anchor="middle">jalr ra</text>
+  <text class="tm mono" x="1050" y="726" text-anchor="middle">ebreak</text>
+  <text class="tm mono" x="1150" y="726" text-anchor="middle">（不再执行）</text>
+  <text class="tm" x="706" y="758">周期</text>
+  <text class="tm" x="850" y="758" text-anchor="middle">第 17 拍</text>
+  <text class="tm" x="950" y="758" text-anchor="middle">第 18 拍</text>
+  <text class="tm" x="1050" y="758" text-anchor="middle">第 19 拍</text>
+  <path class="rw" d="M1100,780 L1100,766"/>
+  <text class="red" x="1360" y="796" text-anchor="end">posedge：sim_exit() 读到 pc=80000020，a0=0</text>
+  <text class="t" x="706" y="818">第 18 拍的 jalr ra 跳到 halt（0x80000020）并把 ra 写成 0x80000058——正是 [STATE] 里的 x1。</text>
+
+  <!-- trace table -->
+  <text class="sec" x="30" y="870">④ dummy 在 NPC 上的完整 19 拍（与 [STATE] cycles=19 吻合）</text>
+  <rect x="30" y="882" width="1340" height="198" rx="6" fill="#f8fafc" stroke="#475569"/>
+  <text class="tm mono" x="46" y="906">拍  PC        指令                       来自</text>
+  <text class="tm mono" x="46" y="924"> 1  80000000  li   s0,0                  start.S: mv s0, zero</text>
+  <text class="tm mono" x="46" y="940"> 2  80000004  lui  sp,0x80009            start.S: la sp, _stack_pointer</text>
+  <text class="tm mono" x="46" y="956"> 3  80000008  mv   sp,sp                 （addi %lo = 0）</text>
+  <text class="tm mono" x="46" y="972"> 4  8000000c  lui  ra,0x80000            start.S: jal _trm_init</text>
+  <text class="tm mono" x="46" y="988"> 5  80000010  addi ra,ra,48              （宏展开 jal_1）</text>
+  <text class="tm mono" x="46" y="1004"> 6  80000014  jalr ra                    → 0x80000030</text>
+  <text class="tm mono" x="46" y="1020"> 7  80000030  addi sp,sp,-12             _trm_init 序言</text>
+  <text class="tm mono" x="46" y="1036"> 8  80000034  lui  a0,0x80000            a0 = &amp;mainargs</text>
+  <text class="tm mono" x="46" y="1052"> 9  80000038  addi a0,a0,88              （= 0x80000058）</text>
+
+  <text class="tm mono" x="700" y="906">拍  PC        指令                       来自</text>
+  <text class="tm mono" x="700" y="924">10  8000003c  sw   ra,8(sp)              保存返回地址</text>
+  <text class="tm mono" x="700" y="940">11  80000040  lui  ra,0x80000            call main</text>
+  <text class="tm mono" x="700" y="956">12  80000044  addi ra,ra,24              （宏展开）</text>
+  <text class="tm mono" x="700" y="972">13  80000048  jalr ra                    → main</text>
+  <text class="tm mono" x="700" y="988">14  80000018  li   a0,0                  dummy.c: return 0</text>
+  <text class="tm mono" x="700" y="1004">15  8000001c  ret                        回 _trm_init</text>
+  <text class="tm mono" x="700" y="1020">16  8000004c  lui  ra,0x80000            call halt</text>
+  <text class="tm mono" x="700" y="1036">17  80000050  addi ra,ra,32              （a0 仍为 0）</text>
+  <text class="tm mono" x="700" y="1052">18  80000054  jalr ra                    → halt</text>
+  <text class="tm mono" x="700" y="1068">19  80000020  ebreak                     halt(): a0 = 0 → sim_exit()</text>
+</svg>

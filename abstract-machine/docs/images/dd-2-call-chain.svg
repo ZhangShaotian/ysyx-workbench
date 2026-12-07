@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1400" height="1030" viewBox="0 0 1400 1030">
+  <!-- Deep dive, figure 2: process / make call chain of both commands and how the exit status travels back. Verified 2026-12-07. -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; white-space: pre; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .sec { font-size: 15px; font-weight: 700; }
+      .h { font-size: 12.5px; font-weight: 700; }
+      .t { font-size: 11.5px; fill: #374151; }
+      .tm { font-size: 10.8px; fill: #1f2937; }
+      .lv { font-size: 11px; font-weight: 700; fill: #ffffff; }
+      .ret { font-size: 11px; fill: #b91c1c; font-weight: 700; }
+      .w { stroke: #334155; stroke-width: 1.4; fill: none; marker-end: url(#a); }
+      .rw { stroke: #b91c1c; stroke-width: 1.4; fill: none; marker-end: url(#r); stroke-dasharray: 5 3; }
+    </style>
+  </defs>
+  <rect width="1400" height="1030" fill="#ffffff"/>
+
+  <text class="title" x="20" y="34">两条命令的进程 / make 调用链，以及退出码如何一路传回 .result</text>
+  <text class="sub" x="20" y="56">黑色实线 = 父进程启动子进程（缩进 = 嵌套深度）；红色虚线 = 退出码返回方向。L0…L6 是进程嵌套层级。依据 make -n 与实际运行输出。</text>
+
+  <!-- =================== LEFT: minirv-npc =================== -->
+  <text class="sec" x="30" y="92">命令 A：make -C am-kernels/tests/cpu-tests ARCH=minirv-npc ALL=dummy run</text>
+
+  <!-- L0 -->
+  <rect x="30" y="106" width="650" height="62" rx="5" fill="#eef2ff" stroke="#475569"/>
+  <rect x="30" y="106" width="28" height="62" rx="5" fill="#4338ca"/><text class="lv" x="36" y="141">L0</text>
+  <text class="h" x="66" y="125">make（am-kernels/tests/cpu-tests/Makefile）</text>
+  <text class="t" x="66" y="143">命令行 ALL=dummy 覆盖 find 得到的全部测试；$(shell &gt; .result) 清空结果文件</text>
+  <text class="t" x="66" y="160">目标 run ← all ← Makefile.dummy（依赖 tests/dummy.c 与伪目标 latest，所以每次都重做）</text>
+
+  <!-- L1 -->
+  <rect x="60" y="178" width="620" height="48" rx="5" fill="#eef2ff" stroke="#475569"/>
+  <rect x="60" y="178" width="28" height="48" rx="5" fill="#4338ca"/><text class="lv" x="66" y="206">L1</text>
+  <text class="tm mono" x="96" y="197">echo -e "NAME = dummy\nSRCS = …\ninclude ${AM_HOME}/Makefile" &gt; Makefile.dummy</text>
+  <text class="tm mono" x="96" y="215">if make -s -f Makefile.dummy ARCH=minirv-npc run; then PASS; else FAIL; fi</text>
+
+  <!-- L2 -->
+  <rect x="90" y="236" width="590" height="150" rx="5" fill="#f8fafc" stroke="#475569"/>
+  <rect x="90" y="236" width="28" height="150" rx="5" fill="#4338ca"/><text class="lv" x="96" y="316">L2</text>
+  <text class="h" x="126" y="255">make -f Makefile.dummy run（$AM_HOME/Makefile + scripts/minirv-npc.mk）</text>
+  <text class="tm mono" x="126" y="275">minirv-gcc … -c -o build/minirv-npc/tests/dummy.o tests/dummy.c</text>
+  <text class="tm mono" x="126" y="292">make -s -C $AM_HOME/am archive    → am/build/am-minirv-npc.a</text>
+  <text class="tm mono" x="126" y="309">make -s -C $AM_HOME/klib archive  → klib/build/klib-minirv-npc.a</text>
+  <text class="tm mono" x="126" y="326">riscv64-linux-gnu-ld -T linker.ld … → build/dummy-minirv-npc.elf</text>
+  <text class="tm mono" x="126" y="343">objdump -d → .txt      objcopy -O binary → .bin</text>
+  <text class="t" x="126" y="366">（-s 让 make 不回显命令；屏幕上的 "+ CC" "+ LD" 是规则里显式 echo 的）</text>
+
+  <!-- L3 -->
+  <rect x="120" y="396" width="560" height="78" rx="5" fill="#fff7ed" stroke="#c2410c"/>
+  <rect x="120" y="396" width="28" height="78" rx="5" fill="#c2410c"/><text class="lv" x="126" y="440">L3</text>
+  <text class="h" x="156" y="415">python3 npc/scripts/run_am.py --bin … --elf … --nm riscv64-linux-gnu-nm</text>
+  <text class="t" x="156" y="434">校验：ELF32 / EM_RISCV(243) / entry=0x80000000 / .bin ≤ 512 KiB</text>
+  <text class="t" x="156" y="451">nm --defined-only 找唯一的 T halt（4 字节对齐、在镜像内）</text>
+  <text class="t" x="156" y="468">.bin 补齐到 4 字节倍数 → 每字一行写 .hex → subprocess.call(make …)</text>
+
+  <!-- L4 -->
+  <rect x="150" y="484" width="530" height="112" rx="5" fill="#fff7ed" stroke="#c2410c"/>
+  <rect x="150" y="484" width="28" height="112" rx="5" fill="#c2410c"/><text class="lv" x="156" y="545">L4</text>
+  <text class="h" x="186" y="503">make -C npc sim MODULENAME=ysyx_v3_TopProc_minirv</text>
+  <text class="tm mono" x="186" y="520">HEX=…/dummy-minirv-npc.hex BASE=0x80000000</text>
+  <text class="tm mono" x="186" y="536">HALT=0x80000020 CYCLES=1000000 WAVE=0</text>
+  <text class="t" x="186" y="555">① flock … make .git_commit MSG="sim RTL"（追踪分支 tracer-ysyx）</text>
+  <text class="t" x="186" y="572">② verilator --trace-fst --cc --exe --build -j 0 -Wall …</text>
+  <text class="t" x="186" y="589">     （依赖没变就只进 obj_dir 跑一次 make，不重新生成）</text>
+
+  <!-- L5 -->
+  <rect x="180" y="606" width="500" height="62" rx="5" fill="#fff7ed" stroke="#c2410c"/>
+  <rect x="180" y="606" width="28" height="62" rx="5" fill="#c2410c"/><text class="lv" x="186" y="641">L5</text>
+  <text class="h" x="216" y="625">python3 npc/scripts/run_image.py --module … --hex … --halt 0x80000020</text>
+  <text class="t" x="216" y="643">非 Logisim 格式 → BASE 取 0x80000000；校验 HALT 在 ROM 范围内</text>
+  <text class="t" x="216" y="660">把参数改写成 Verilator plusargs，启动仿真可执行文件</text>
+
+  <!-- L6 -->
+  <rect x="210" y="678" width="470" height="80" rx="5" fill="#ffedd5" stroke="#c2410c" stroke-width="1.6"/>
+  <rect x="210" y="678" width="28" height="80" rx="5" fill="#9a3412"/><text class="lv" x="216" y="722">L6</text>
+  <text class="h" x="246" y="697">npc/build/…/obj_dir/Vysyx_v3_TopProc_minirv</text>
+  <text class="tm mono" x="246" y="714">waveform.fst +hex=… +base=80000000</text>
+  <text class="tm mono" x="246" y="730">+cycles=1000000 +halt=80000020</text>
+  <text class="t" x="246" y="749">main_sim.cpp：19 个周期 → [RESULT] PASS → return 0</text>
+
+  <!-- return path left -->
+  <path class="rw" d="M690,740 C720,740 720,660 690,650"/>
+  <text class="ret" x="724" y="700">0 / 1</text>
+  <path class="rw" d="M690,630 C725,630 725,560 690,550"/>
+  <text class="ret" x="728" y="596">returncode</text>
+  <path class="rw" d="M690,520 C725,520 725,450 690,440"/>
+  <text class="ret" x="728" y="486">make: 0 / 2</text>
+  <path class="rw" d="M690,420 C725,420 725,350 690,340"/>
+  <text class="ret" x="728" y="386">call() 返回值</text>
+  <path class="rw" d="M690,300 C725,300 725,215 690,205"/>
+  <text class="ret" x="728" y="262">make: 0 / 2</text>
+
+  <!-- =================== RIGHT: riscv32-nemu =================== -->
+  <text class="sec" x="800" y="92">命令 B：… ARCH=riscv32-nemu ALL=dummy run</text>
+
+  <rect x="800" y="106" width="570" height="62" rx="5" fill="#eef2ff" stroke="#475569"/>
+  <rect x="800" y="106" width="28" height="62" rx="5" fill="#4338ca"/><text class="lv" x="806" y="141">L0</text>
+  <text class="h" x="836" y="125">make（cpu-tests/Makefile）</text>
+  <text class="t" x="836" y="143">与命令 A 完全相同；只有 ARCH 不同</text>
+  <text class="t" x="836" y="160">ARCH 作为命令行变量经 MAKEFLAGS 传给所有子 make</text>
+
+  <rect x="830" y="178" width="540" height="48" rx="5" fill="#eef2ff" stroke="#475569"/>
+  <rect x="830" y="178" width="28" height="48" rx="5" fill="#4338ca"/><text class="lv" x="836" y="206">L1</text>
+  <text class="tm mono" x="866" y="197">if make -s -f Makefile.dummy ARCH=riscv32-nemu run</text>
+  <text class="tm mono" x="866" y="215">then PASS; else FAIL; fi;  rm -f Makefile.dummy</text>
+
+  <rect x="860" y="236" width="510" height="150" rx="5" fill="#f8fafc" stroke="#475569"/>
+  <rect x="860" y="236" width="28" height="150" rx="5" fill="#4338ca"/><text class="lv" x="866" y="316">L2</text>
+  <text class="h" x="896" y="255">make -f Makefile.dummy run（scripts/riscv32-nemu.mk）</text>
+  <text class="tm mono" x="896" y="275">riscv64-linux-gnu-gcc -march=rv32im_zicsr …</text>
+  <text class="tm mono" x="896" y="292">  -DISA_H=\"riscv/riscv.h\" -I…/platform/nemu/include</text>
+  <text class="tm mono" x="896" y="309">make -C am archive（trm.c 每次重编：.PHONY）</text>
+  <text class="tm mono" x="896" y="326">make -C klib archive</text>
+  <text class="tm mono" x="896" y="343">ld → .elf; objdump → .txt; objcopy → .bin</text>
+  <text class="t" x="896" y="366">没有编译器包装，也没有 .hex：NEMU 直接吃 .bin</text>
+
+  <rect x="890" y="396" width="480" height="96" rx="5" fill="#f0fdf4" stroke="#15803d"/>
+  <rect x="890" y="396" width="28" height="96" rx="5" fill="#15803d"/><text class="lv" x="896" y="449">L3</text>
+  <text class="h" x="926" y="415">make -C $NEMU_HOME ISA=riscv32 run</text>
+  <text class="tm mono" x="926" y="432">ARGS="-l …/build/nemu-log.txt -b" IMG=…/dummy.bin</text>
+  <text class="t" x="926" y="451">ISA=riscv32 实际没被使用：NEMU 的 ISA 来自 .config</text>
+  <text class="t" x="926" y="468">$(BINARY):: compile_git → 提交 "compile NEMU"（不重链）</text>
+  <text class="t" x="926" y="485">run: run-env → 提交 "run NEMU" → 执行 $(NEMU_EXEC)</text>
+
+  <rect x="920" y="502" width="450" height="96" rx="5" fill="#dcfce7" stroke="#15803d" stroke-width="1.6"/>
+  <rect x="920" y="502" width="28" height="96" rx="5" fill="#166534"/><text class="lv" x="926" y="555">L4</text>
+  <text class="h" x="956" y="521">nemu/build/riscv32-nemu-interpreter</text>
+  <text class="tm mono" x="956" y="538">-l …/nemu-log.txt -b …/dummy-riscv32-nemu.bin</text>
+  <text class="t" x="956" y="557">init_monitor → engine_start → sdb 批处理 cmd_c</text>
+  <text class="t" x="956" y="574">13 条指令 → HIT GOOD TRAP</text>
+  <text class="t" x="956" y="591">return is_exit_status_bad() → 0</text>
+
+  <path class="rw" d="M1380,560 C1395,560 1395,455 1380,445"/>
+  <text class="ret" x="1370" y="622" text-anchor="end">0 / 1 → make: 0 / 2 → 上层 if</text>
+  <path class="rw" d="M1380,420 C1395,420 1395,215 1380,205"/>
+
+  <!-- outer: cat .result -->
+  <rect x="800" y="640" width="570" height="118" rx="6" fill="#fef2f2" stroke="#b91c1c"/>
+  <text class="h" x="816" y="662">退出码在 L1 被「吃掉」并翻译成一行文字</text>
+  <text class="tm mono" x="816" y="684">printf "[%14s] PASS\n" dummy &gt;&gt; .result     # 退出码 = 0</text>
+  <text class="tm mono" x="816" y="701">printf "[%14s] ***FAIL***\n" dummy &gt;&gt; .result # 退出码 ≠ 0</text>
+  <text class="t" x="816" y="722">因为失败发生在 if 条件里，外层 make 不会停，会继续跑下一个测试；</text>
+  <text class="t" x="816" y="740">全部跑完后 run 目标 cat .result 再 rm .result。外层 make 的退出码始终是 0。</text>
+
+  <!-- ========= bottom: notes ========= -->
+  <rect x="30" y="780" width="1340" height="228" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="5 4"/>
+  <text class="sec" x="46" y="806">读图要点</text>
+  <text class="t" x="46" y="830">1. 两条命令在 L0–L2 完全同构：同一个 cpu-tests/Makefile 生成同一个临时 Makefile，include 同一个 $AM_HOME/Makefile；差别只在 -include scripts/$(ARCH).mk 选出的编译器、源文件和 run 规则。</text>
+  <text class="t" x="46" y="852">2. 分叉点在 L2 的 run 目标：platform/npc.mk 的 run 调 python3 run_am.py；platform/nemu.mk 的 run 调 $(MAKE) -C $(NEMU_HOME) run。这就是「AM 接上平台」的那一行。</text>
+  <text class="t" x="46" y="874">3. NPC 链更长（L3–L6），因为 RTL 需要额外的格式转换（.bin → .hex）和启动信息（halt 地址），而且要先用 Verilator 把 RTL 编译成可执行文件。</text>
+  <text class="t" x="46" y="896">4. 退出码语义：仿真器 / NEMU 返回 0 或 1；make 的某条命令失败时 make 自己返回 2；python 用 subprocess.call 原样转发；run_image.py 把被信号杀死的负返回码 −N 转成 128+N。</text>
+  <text class="t" x="46" y="918">5. 每次 make sim / make run（NEMU）都会通过 flock + .git_commit 往 tracer-ysyx 分支提交一次快照，这是课程的「开发追踪」，不影响你的工作分支和暂存区。</text>
+  <text class="t" x="46" y="940">6. 变量传递：ARCH、mainargs、CYCLES 等命令行变量会经 MAKEFLAGS 自动传给所有子 make；所以 make … run CYCLES=5000000 能一路传到 platform/npc.mk 的 CYCLES ?= 默认值之上。</text>
+  <text class="t" x="46" y="962">7. Makefile.dummy 里写的是字面量 ${AM_HOME}（规则中用 $$ 转义），由子 make 从环境变量展开——所以 AM_HOME 必须 export，否则 include 失败。</text>
+  <text class="t" x="46" y="984">8. 实测耗时：dummy 单测在两个平台上都约 1.5 s；NEMU 统计的执行时间只有约 5.7 ms，绝大部分时间花在执行指令以外的环节。</text>
+</svg>

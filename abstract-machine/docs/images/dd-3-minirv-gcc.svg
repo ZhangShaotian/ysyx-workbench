@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1400" height="960" viewBox="0 0 1400 960">
+  <!-- Deep dive, figure 3: what tools/minirv/minirv-gcc does to one source file. Verified with bash -x on 2026-12-07. -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; white-space: pre; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .sec { font-size: 15px; font-weight: 700; }
+      .h { font-size: 13px; font-weight: 700; }
+      .t { font-size: 11.5px; fill: #374151; }
+      .tm { font-size: 10.8px; fill: #1f2937; }
+      .warn { font-size: 11.5px; fill: #b91c1c; font-weight: 700; }
+      .th { font-size: 12px; font-weight: 700; }
+      .td { font-size: 11.2px; fill: #1f2937; }
+      .w { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+    </style>
+  </defs>
+  <rect width="1400" height="960" fill="#ffffff"/>
+
+  <text class="title" x="20" y="34">minirv-gcc：怎样让只有 8 条指令的 CPU 跑 gcc 编出来的程序</text>
+  <text class="sub" x="20" y="56">tools/minirv/minirv-gcc → minirv-common.sh gcc "$@"。下面是 make 编译 trm.c 时，包装脚本实际执行的五步（bash -x 实测）。</text>
+
+  <!-- input -->
+  <rect x="30" y="76" width="1340" height="70" rx="6" fill="#f8fafc" stroke="#475569"/>
+  <text class="h" x="46" y="98">输入：AM Makefile 的编译规则原样调用 $(CC)，此时 CC = $(AM_HOME)/tools/minirv/minirv-gcc</text>
+  <text class="tm mono" x="46" y="118">minirv-gcc -std=gnu11 -O2 -MMD … -march=rv64g … -march=rv32e_zicsr -mabi=ilp32e -static … -c -o …/trm.o …/trm.c</text>
+  <text class="tm mono" x="46" y="136">解析：cc=$1=gcc   src=${*: -1}=trm.c   dst=${*: -2:1}=trm.o   flags=${*: 2:$#-4}  ← 恰好包含末尾的 -c，但不含 -o dst src</text>
+
+  <!-- 5 steps -->
+  <rect x="30" y="166" width="252" height="226" rx="6" fill="#eef2ff" stroke="#4338ca" stroke-width="1.4"/>
+  <text class="h" x="44" y="188">① C → 汇编</text>
+  <text class="tm mono" x="44" y="210">riscv64-linux-gnu-gcc \</text>
+  <text class="tm mono" x="44" y="226">  $flags -S -o trm.S trm.c</text>
+  <text class="t" x="44" y="250">.c 先编成汇编；如果源文件</text>
+  <text class="t" x="44" y="268">本来就是 .S，直接 cp。</text>
+  <text class="t" x="44" y="292">-S 与 -c 同时出现，</text>
+  <text class="t" x="44" y="310">gcc 停在更早的 -S。</text>
+  <text class="t" x="44" y="334">-MMD 生成第一份 trm.d</text>
+  <text class="t" x="44" y="352">（依赖 trm.c 和头文件）。</text>
+  <text class="tm mono" x="44" y="378">build/…/trm.S 留在磁盘上</text>
+
+  <rect x="300" y="166" width="252" height="226" rx="6" fill="#eef2ff" stroke="#4338ca" stroke-width="1.4"/>
+  <text class="h" x="314" y="188">② sed 展开符号访存</text>
+  <text class="tm mono" x="314" y="210">lw  a0, sym</text>
+  <text class="tm mono" x="314" y="226"> → la a0, sym; lw a0, 0(a0);</text>
+  <text class="tm mono" x="314" y="246">sw  a1, sym, t0</text>
+  <text class="tm mono" x="314" y="262"> → la t0, sym; sw a1, 0(t0);</text>
+  <text class="t" x="314" y="288">原因：lw/sw 是真指令不能</text>
+  <text class="t" x="314" y="306">被同名宏接管，而 GAS 对</text>
+  <text class="t" x="314" y="324">「lw rd, symbol」的内建展开</text>
+  <text class="t" x="314" y="342">会用 auipc——minirv 没有它。</text>
+  <text class="t" x="314" y="366">先拆出 la，再由宏把 la</text>
+  <text class="t" x="314" y="384">变成 lui + addi。</text>
+
+  <rect x="570" y="166" width="252" height="226" rx="6" fill="#eef2ff" stroke="#4338ca" stroke-width="1.4"/>
+  <text class="h" x="584" y="188">③ 注入宏 + 查找表</text>
+  <text class="tm mono" x="584" y="210">sed -i '1i#include</text>
+  <text class="tm mono" x="584" y="226">  ".../inst-replace.h"' trm.S</text>
+  <text class="t" x="584" y="250">头文件用同名 .macro 重新</text>
+  <text class="t" x="584" y="268">定义 jal、beq、sub、and、sll…</text>
+  <text class="tm mono" x="584" y="294">flock .lock -c "test -e lut.bin</text>
+  <text class="tm mono" x="584" y="310">  || (gcc gen-lut.c &amp;&amp; ./a.out)"</text>
+  <text class="t" x="584" y="334">第一次编译时生成 lut.bin</text>
+  <text class="t" x="584" y="352">（294,912 B）；flock 防止</text>
+  <text class="t" x="584" y="370">make -j 并行时重复生成。</text>
+
+  <rect x="840" y="166" width="252" height="226" rx="6" fill="#eef2ff" stroke="#4338ca" stroke-width="1.4"/>
+  <text class="h" x="854" y="188">④ 汇编 → 目标文件</text>
+  <text class="tm mono" x="854" y="210">riscv64-linux-gnu-gcc -I$srcdir</text>
+  <text class="tm mono" x="854" y="226">  $flags -D_LUT_BIN_PATH=…</text>
+  <text class="tm mono" x="854" y="242">  -c -o trm.o trm.S</text>
+  <text class="t" x="854" y="266">大写 .S 先过 cpp：展开</text>
+  <text class="t" x="854" y="284">#include；再由 GAS 展开</text>
+  <text class="t" x="854" y="302">.macro，.incbin 嵌入 LUT。</text>
+  <text class="warn" x="854" y="330">-MMD 再写一次 trm.d，</text>
+  <text class="warn" x="854" y="348">覆盖第①步的结果：</text>
+  <text class="warn" x="854" y="366">只剩 trm.S 和</text>
+  <text class="warn" x="854" y="384">inst-replace.h（见 §10.1）</text>
+
+  <rect x="1110" y="166" width="260" height="226" rx="6" fill="#eef2ff" stroke="#4338ca" stroke-width="1.4"/>
+  <text class="h" x="1124" y="188">⑤ 打标记</text>
+  <text class="tm mono" x="1124" y="210">echo -ne '\x80' | dd of=trm.o</text>
+  <text class="tm mono" x="1124" y="226">  bs=1 seek=39 count=1</text>
+  <text class="t" x="1124" y="252">ELF32 头里 e_flags 在偏移</text>
+  <text class="t" x="1124" y="270">36–39（小端），第 39 字节</text>
+  <text class="t" x="1124" y="288">是最高字节。</text>
+  <text class="t" x="1124" y="312">结果 e_flags = 0x80000008：</text>
+  <text class="t" x="1124" y="330">0x8 = EF_RISCV_RVE，</text>
+  <text class="t" x="1124" y="348">0x80000000 = 非标准的</text>
+  <text class="t" x="1124" y="366">「minirv 程序」标记</text>
+  <text class="t" x="1124" y="384">（readelf 实测）。</text>
+
+  <path class="w" d="M282,280 L300,280"/>
+  <path class="w" d="M552,280 L570,280"/>
+  <path class="w" d="M822,280 L840,280"/>
+  <path class="w" d="M1092,280 L1110,280"/>
+
+  <!-- rewriting table -->
+  <text class="sec" x="30" y="428">inst-replace.h 的改写策略（只用 add addi lui lw lbu sw sb jalr 这 8 条）</text>
+  <rect x="30" y="440" width="1340" height="30" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text class="th" x="44" y="460">原指令 / 伪指令</text>
+  <text class="th" x="300" y="460">展开思路</text>
+  <text class="th" x="1010" y="460">代价</text>
+
+  <rect x="30" y="470" width="1340" height="30" fill="#ffffff" stroke="#e2e8f0"/>
+  <text class="td mono" x="44" y="490">la / lla / call / jal / j / tail</text>
+  <text class="td" x="300" y="490">la = lui %hi + addi %lo（绝对地址，不用 auipc）；跳转一律 la + jalr；j 借用 tp</text>
+  <text class="td" x="1010" y="490">1 → 2~3 条</text>
+
+  <rect x="30" y="500" width="1340" height="30" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="td mono" x="44" y="520">sub / neg / not</text>
+  <text class="td" x="300" y="520">a − b = a + ~b + 1；not 按字节查 xor8 表（x ^ 0xff）</text>
+  <text class="td" x="1010" y="520">not 约 21 条，sub 约 23 条</text>
+
+  <rect x="30" y="530" width="1340" height="30" fill="#ffffff" stroke="#e2e8f0"/>
+  <text class="td mono" x="44" y="550">and / or / xor (+ andi…)</text>
+  <text class="td" x="300" y="550">两个操作数存到 sp 下方，逐字节拼成 16 位索引，查 256×256 的 and8/or8/xor8 表，再拼回 32 位</text>
+  <text class="td" x="1010" y="550">约 38 条</text>
+
+  <rect x="30" y="560" width="1340" height="30" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="td mono" x="44" y="580">sll / srl / sra (+ srli…)</text>
+  <text class="td" x="300" y="580">按移位量选 sll8/srl8/sra8 表（32×256 个字），对 4 个字节分别查表再相加合并</text>
+  <text class="td" x="1010" y="580">约 55~60 条</text>
+
+  <rect x="30" y="590" width="1340" height="30" fill="#ffffff" stroke="#e2e8f0"/>
+  <text class="td mono" x="44" y="610">slli</text>
+  <text class="td" x="300" y="610">移位量 &lt; 16 时 add rd,rs,rs 重复 imm 次；≥ 16 / ≥ 24 时用 sh / sb 写到字的高位再 lw 读回</text>
+  <text class="td" x="1010" y="610">1~20 条</text>
+
+  <rect x="30" y="620" width="1340" height="30" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="td mono" x="44" y="640">slt / sltu / seq / seqz</text>
+  <text class="td" x="300" y="640">取符号位（msb：sw 后 lbu 最高字节再查表）组成 3 位索引，查 _slt1/_sltu1 真值表；相等用 _check_same_array</text>
+  <text class="td" x="1010" y="640">slt 约 50 条，seq 约 43 条</text>
+
+  <rect x="30" y="650" width="1340" height="30" fill="#ffffff" stroke="#e2e8f0"/>
+  <text class="td mono" x="44" y="670">beq / bne / blt / bge / bltu / bgeu</text>
+  <text class="td" x="300" y="670">先算出条件 tp∈{0,1}；把「目标地址 / 不跳地址」写到栈上两个槽，用 tp×4 选一个 lw 出来，jalr 过去</text>
+  <text class="td" x="1010" y="670">约 50~65 条</text>
+
+  <rect x="30" y="680" width="1340" height="30" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="td mono" x="44" y="700">lb / lh / lhu / sh</text>
+  <text class="td" x="300" y="700">都用 lbu / sb 拼：lb = lbu 放到字的最高字节再 srai 24；sh = 两次 sb</text>
+  <text class="td" x="1010" y="700">几条~几十条</text>
+
+  <rect x="30" y="710" width="1340" height="30" fill="#ffffff" stroke="#e2e8f0"/>
+  <text class="td mono" x="44" y="730">mul / div / rem</text>
+  <text class="td" x="300" y="730">-march=rv32e 本来就不含 M 扩展，gcc 生成 __mulsi3 / __divsi3 调用，由 riscv/npc/libgcc 软件实现</text>
+  <text class="td" x="1010" y="730">函数调用，几百~上千周期</text>
+
+  <!-- constraints -->
+  <rect x="30" y="760" width="660" height="180" rx="6" fill="#fff7ed" stroke="#c2410c"/>
+  <text class="h" x="46" y="784">约束（inst-replace.h 文件头的 Assumption）</text>
+  <text class="t" x="46" y="808">• 编译器不得使用 tp、gp：宏把它们当临时寄存器。</text>
+  <text class="t" x="46" y="830">• sp 下方的栈空间当作暂存区：VAR_A..VAR_D = −16..−28(sp)，</text>
+  <text class="t" x="46" y="848">   PUSH/POP 用 −4..−12(sp)。中断若在宏中途压栈会踩坏它们。</text>
+  <text class="t" x="46" y="870">• rv32e：只有 x0–x15，ilp32e ABI；寄存器堆 RTL 仍是 32 个。</text>
+  <text class="t" x="46" y="892">• 只能用于 AM 程序；riscv-arch-test 自己用 gp/tp，所以跑不了。</text>
+  <text class="t" x="46" y="914">• `.align 8` 在 RISC-V GAS 里是 2^8 = 256 字节对齐。</text>
+
+  <rect x="710" y="760" width="660" height="180" rx="6" fill="#f0fdf4" stroke="#15803d"/>
+  <text class="h" x="726" y="784">dummy 里看到的实际展开（build/dummy-minirv-npc.txt）</text>
+  <text class="tm mono" x="726" y="808">8000000c &lt;jal_1&gt;:          # start.S 的 jal _trm_init</text>
+  <text class="tm mono" x="726" y="824">  800000b7  lui  ra,0x80000</text>
+  <text class="tm mono" x="726" y="840">  03008093  addi ra,ra,48     # → 0x80000030</text>
+  <text class="tm mono" x="726" y="856">  000080e7  jalr ra</text>
+  <text class="tm mono" x="726" y="880">80000024:                    # halt 里的 while(1);</text>
+  <text class="tm mono" x="726" y="896">  80000237  lui  tp,0x80000</text>
+  <text class="tm mono" x="726" y="912">  02420213  addi tp,tp,36     # j . → la tp + jr tp</text>
+  <text class="tm mono" x="726" y="928">  00020067  jr   tp</text>
+</svg>

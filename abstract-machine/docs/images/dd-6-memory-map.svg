@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1400" height="930" viewBox="0 0 1400 930">
+  <!-- Deep dive, figure 6: real address maps from readelf / nm of the built images, plus each platform's memory. Verified 2026-12-07. -->
+  <defs>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; white-space: pre; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .sec { font-size: 14.5px; font-weight: 700; }
+      .h { font-size: 12.5px; font-weight: 700; }
+      .t { font-size: 11.2px; fill: #374151; }
+      .addr { font-size: 10.8px; fill: #1e3a8a; }
+      .red { font-size: 11.2px; fill: #b91c1c; font-weight: 700; }
+      .gap { fill: #ffffff; stroke: #94a3b8; stroke-dasharray: 4 3; }
+    </style>
+  </defs>
+  <rect width="1400" height="930" fill="#ffffff"/>
+
+  <text class="title" x="20" y="34">内存布局：链接脚本排出来的镜像，和平台提供的物理内存</text>
+  <text class="sub" x="20" y="56">地址全部来自 readelf -S / nm 的实际输出（不按比例）。蓝色地址 = 链接脚本或 --defsym 定义的符号。</text>
+
+  <!-- ===== Panel A: dummy minirv-npc ===== -->
+  <text class="sec" x="30" y="90">A. dummy-minirv-npc.elf</text>
+  <text class="addr mono" x="30" y="114">0x80000000</text>
+  <rect x="120" y="102" width="200" height="110" fill="#dbeafe" stroke="#475569"/>
+  <text class="h" x="130" y="122">.text（0x58 B）</text>
+  <text class="t mono" x="130" y="140">+00 _start</text>
+  <text class="t mono" x="130" y="156">+0c jal_1（宏标签）</text>
+  <text class="t mono" x="130" y="172">+18 main</text>
+  <text class="t mono" x="130" y="188">+20 halt   ← HALT</text>
+  <text class="t mono" x="130" y="204">+30 _trm_init</text>
+  <text class="addr mono" x="30" y="226">0x80000058</text>
+  <rect x="120" y="212" width="200" height="30" fill="#e0e7ff" stroke="#475569"/>
+  <text class="t" x="130" y="232">.srodata.mainargs（1 B："\0"）</text>
+  <text class="addr" x="30" y="256">0x80000059</text>
+  <text class="t" x="120" y="256">.bin 到此结束：89 B → .hex 补到 92 B = 23 行</text>
+  <rect class="gap" x="120" y="266" width="200" height="40"/>
+  <text class="t" x="130" y="290">不在镜像里（未初始化）</text>
+  <text class="addr mono" x="30" y="320">0x80001000</text>
+  <text class="addr" x="30" y="334">_stack_top</text>
+  <rect x="120" y="310" width="200" height="80" fill="#ffedd5" stroke="#475569"/>
+  <text class="h" x="130" y="332">栈 32 KiB（0x8000）</text>
+  <text class="t" x="130" y="352">向低地址增长</text>
+  <text class="t" x="130" y="370">dummy 只用了 12 B：</text>
+  <text class="t" x="130" y="384">sp 最低 0x80008ff4</text>
+  <text class="addr mono" x="30" y="402">0x80009000</text>
+  <text class="addr" x="30" y="416">_stack_pointer</text>
+  <text class="addr" x="30" y="430">= _heap_start</text>
+  <rect x="120" y="392" width="200" height="70" fill="#f3e8ff" stroke="#475569"/>
+  <text class="h" x="130" y="414">堆 heap</text>
+  <text class="t" x="130" y="434">[_heap_start, PMEM_END)</text>
+  <text class="t" x="130" y="452">约 476 KiB</text>
+  <text class="addr mono" x="30" y="476">0x80080000</text>
+  <text class="addr" x="120" y="476">PMEM_END = _pmem_start + 512 KiB</text>
+
+  <!-- ===== Panel B: dummy riscv32-nemu ===== -->
+  <text class="sec" x="370" y="90">B. dummy-riscv32-nemu.elf</text>
+  <text class="addr mono" x="370" y="114">0x80000000</text>
+  <rect x="460" y="102" width="200" height="94" fill="#dbeafe" stroke="#475569"/>
+  <text class="h" x="470" y="122">.text（0x38 B）</text>
+  <text class="t mono" x="470" y="140">+00 _start</text>
+  <text class="t mono" x="470" y="156">+10 main</text>
+  <text class="t mono" x="470" y="172">+18 _trm_init</text>
+  <text class="t" x="470" y="188">（没有 halt 符号：已内联）</text>
+  <text class="addr mono" x="370" y="210">0x80000038</text>
+  <rect x="460" y="196" width="200" height="30" fill="#e0e7ff" stroke="#475569"/>
+  <text class="t" x="470" y="216">.srodata.mainargs（1 B）</text>
+  <text class="addr" x="370" y="240">0x80000039</text>
+  <text class="t" x="460" y="240">.bin 结束：57 B</text>
+  <rect class="gap" x="460" y="250" width="200" height="40"/>
+  <text class="t" x="470" y="274">pmem 的随机值</text>
+  <text class="addr mono" x="370" y="308">0x80001000</text>
+  <rect x="460" y="296" width="200" height="56" fill="#ffedd5" stroke="#475569"/>
+  <text class="h" x="470" y="318">栈 32 KiB</text>
+  <text class="t" x="470" y="338">sp 初值由 auipc+addi 算出</text>
+  <text class="addr mono" x="370" y="366">0x80009000</text>
+  <rect x="460" y="354" width="200" height="56" fill="#f3e8ff" stroke="#475569"/>
+  <text class="h" x="470" y="376">堆 heap</text>
+  <text class="t" x="470" y="396">约 128 MiB − 36 KiB</text>
+  <text class="addr mono" x="370" y="424">0x88000000</text>
+  <text class="addr" x="460" y="424">PMEM_END（nemu.h：128 MiB）</text>
+  <text class="t" x="370" y="452">链接脚本、栈大小、对齐与 A 完全一样；</text>
+  <text class="t" x="370" y="470">只有代码长度和 PMEM_SIZE 不同。</text>
+
+  <!-- ===== Panel C: bubble-sort minirv ===== -->
+  <text class="sec" x="710" y="90">C. bubble-sort-minirv-npc.elf：孤儿段与查找表</text>
+  <text class="addr mono" x="710" y="114">0x80000000</text>
+  <rect x="800" y="102" width="250" height="30" fill="#dbeafe" stroke="#475569"/>
+  <text class="t" x="810" y="122">.text（0x7c0 B）</text>
+  <text class="addr mono" x="710" y="146">0x80000800</text>
+  <rect x="800" y="134" width="250" height="70" fill="#fef3c7" stroke="#475569"/>
+  <text class="h" x="810" y="154">.rodata（0x48200 = 295,424 B）</text>
+  <text class="t" x="810" y="172">lut.bin 294,912 B（.incbin）</text>
+  <text class="t" x="810" y="190">+ slt/or/check 小表；.align 8 = 256 B</text>
+  <text class="addr mono" x="710" y="218">0x80048a00</text>
+  <rect x="800" y="206" width="250" height="24" fill="#e0e7ff" stroke="#475569"/>
+  <text class="t" x="810" y="223">.srodata.mainargs　← 孤儿段</text>
+  <text class="addr mono" x="710" y="246">0x80048b00</text>
+  <rect x="800" y="234" width="250" height="24" fill="#dcfce7" stroke="#475569"/>
+  <text class="t" x="810" y="251">.data（_check_same_array 256 B）</text>
+  <text class="addr mono" x="710" y="274">0x80048c00</text>
+  <text class="red" x="710" y="289">↑ edata</text>
+  <rect x="800" y="262" width="250" height="24" fill="#dcfce7" stroke="#b91c1c"/>
+  <text class="t" x="810" y="279">.data.a（int a[20]）← 孤儿段</text>
+  <text class="addr mono" x="710" y="302">0x80048c50</text>
+  <text class="t" x="800" y="302">_bss_start；.bin 结束（297,040 B）</text>
+  <text class="addr mono" x="710" y="330">0x80049000</text>
+  <text class="t" x="800" y="330">_stack_top　　0x80051000：_heap_start</text>
+
+  <rect x="710" y="346" width="340" height="128" rx="6" fill="#fef2f2" stroke="#b91c1c"/>
+  <text class="h" x="722" y="366">为什么叫「孤儿段」</text>
+  <text class="t" x="722" y="386">-fdata-sections 让每个变量自成一段：.data.a、</text>
+  <text class="t" x="722" y="402">.srodata.mainargs。但 linker.ld 只写了 *(.data)</text>
+  <text class="t" x="722" y="418">和 *(.rodata*)，两者都匹配不到，ld 按段属性</text>
+  <text class="t" x="722" y="434">把它们放到相近的输出段后面。结果 edata 符号</text>
+  <text class="t" x="722" y="450">落在 .data.a 之前——不能用 edata 判断数据结束，</text>
+  <text class="t" x="722" y="466">好在 AM 代码没有用它。</text>
+
+  <!-- ===== Panel D: platforms ===== -->
+  <text class="sec" x="1090" y="90">D. 平台的物理内存</text>
+  <rect x="1090" y="102" width="290" height="190" rx="6" fill="#f0fdf4" stroke="#15803d"/>
+  <text class="h" x="1102" y="122">NEMU（.config）</text>
+  <text class="t mono" x="1102" y="142">static uint8_t pmem[0x8000000]</text>
+  <text class="t" x="1102" y="160">客户地址 [0x80000000, 0x87ffffff]</text>
+  <text class="t" x="1102" y="178">guest_to_host(p) = pmem + p − MBASE</text>
+  <text class="t" x="1102" y="196">init_mem：整块 memset(rand())</text>
+  <text class="t" x="1102" y="214">load_img：从偏移 0 起覆盖 .bin</text>
+  <text class="t" x="1102" y="232">取指和访存共用这一块（冯·诺依曼）</text>
+  <text class="t" x="1102" y="250">0xa0000000 起的 MMIO：CONFIG_DEVICE</text>
+  <text class="t" x="1102" y="266">未开启 → 访问即 panic</text>
+  <text class="t" x="1102" y="282">宿主机小端 = RISC-V 小端，直接读写</text>
+
+  <rect x="1090" y="304" width="290" height="230" rx="6" fill="#fff7ed" stroke="#c2410c"/>
+  <text class="h" x="1102" y="324">NPC v3（RTL）</text>
+  <text class="t" x="1102" y="344">两块独立存储（哈佛结构）：</text>
+  <text class="t mono" x="1102" y="362">inst_mem.mem[131072]  ROM</text>
+  <text class="t" x="1112" y="380">先全填 NOP 0x00000013</text>
+  <text class="t" x="1112" y="396">$readmemh(+hex) 从下标 0 装入</text>
+  <text class="t" x="1112" y="412">+halt 处改写为 ebreak</text>
+  <text class="t mono" x="1102" y="432">data_mem.mem[131072]  RAM</text>
+  <text class="t" x="1112" y="450">先全填 0，再 $readmemh 同一文件</text>
+  <text class="t" x="1102" y="470">下标 = (addr − base) &gt;&gt; 2</text>
+  <text class="t" x="1102" y="488">范围 [0x80000000, 0x80080000)</text>
+  <text class="t" x="1102" y="506">越界 / 字访问未对齐 → $fatal</text>
+  <text class="t" x="1102" y="524">没有 MMIO：putch 是空函数</text>
+
+  <!-- ===== bottom: bss + key facts ===== -->
+  <rect x="30" y="560" width="1350" height="352" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="5 4"/>
+  <text class="sec" x="46" y="586">面试常问的几个点（都已实测）</text>
+
+  <text class="h" x="46" y="614">1. 谁把 .bss 清零？</text>
+  <text class="t" x="66" y="634">start.S 只设置 s0 和 sp，没有清 .bss 的循环。靠的是 objcopy --set-section-flags .bss=alloc,contents：</text>
+  <text class="t" x="66" y="652">把 .bss 变成「有内容」的段，-O binary 时写出全 0。实验：int arr[64]（.bss 0x100 B @0x8000004c）→ .bin 为 0x14c B；去掉该选项只有 0x49 B。</text>
+  <text class="t" x="66" y="670">这很重要：NEMU 的 pmem 被 memset 成随机值，如果 .bss 不在镜像里，全局变量初值就是垃圾；NPC 的 RAM 初值是 0，同样的 bug 会被掩盖。</text>
+
+  <text class="h" x="46" y="700">2. 为什么 _start 一定在 0x80000000？</text>
+  <text class="t" x="66" y="720">start.S 把 _start 放进名为 entry 的段，linker.ld 的 .text 第一行就是 *(entry)；位置计数器起点是 _pmem_start + _entry_offset = 0x80000000 + 0。</text>
+  <text class="t" x="66" y="738">-e _start 只设置 ELF 头的 e_entry，平台并不读它：NEMU 从 RESET_VECTOR 开始，NPC 从 +base 开始。run_am.py 会检查 e_entry 以防二者不一致。</text>
+
+  <text class="h" x="46" y="768">3. 栈和堆的边界从哪来？</text>
+  <text class="t" x="66" y="788">_stack_top = ALIGN(0x1000)（.bss 之后）；_stack_pointer = _stack_top + 0x8000；_heap_start = ALIGN(0x1000)。堆的上界在 C 代码里：PMEM_END = &amp;_pmem_start + PMEM_SIZE，</text>
+  <text class="t" x="66" y="806">NEMU 用 nemu.h 的 128 MiB，minirv-npc 用 riscv/npc/trm.c 中 #ifdef __ISA_MINIRV__ 的 512 KiB（与 RTL 的 MEM_DEPTH 一致）。没有任何栈溢出检查。</text>
+
+  <text class="h" x="46" y="836">4. 镜像大小上限</text>
+  <text class="t" x="66" y="856">minirv 程序只要用到一次 and/or/xor/移位，就会把 288 KiB 的 lut.bin 链接进来（--gc-sections 只能丢掉没被引用的段）。</text>
+  <text class="t" x="66" y="874">prime 的 .bin 是 300,584 B，已占 512 KiB 的 57%；run_am.py 拒绝超过 512 KiB 的镜像。NEMU 上同一个 prime 只有 276 B。</text>
+  <text class="t" x="66" y="892">另外，代码、数据、栈、堆都挤在这 512 KiB 里：镜像越大，留给堆的空间越少。</text>
+</svg>

@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1400" height="1000" viewBox="0 0 1400 1000">
+  <!-- Deep dive, figure 5: inside riscv32-nemu-interpreter for the dummy run. Verified against nemu/src at f4f3f9b, 2026-12-07. -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; white-space: pre; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .sec { font-size: 15px; font-weight: 700; }
+      .h { font-size: 13px; font-weight: 700; }
+      .t { font-size: 11.5px; fill: #374151; }
+      .tm { font-size: 10.8px; fill: #1f2937; }
+      .off { font-size: 11.5px; fill: #94a3b8; }
+      .red { font-size: 11.5px; fill: #b91c1c; font-weight: 700; }
+      .w { stroke: #334155; stroke-width: 1.5; fill: none; marker-end: url(#a); }
+      .rw { stroke: #b91c1c; stroke-width: 1.6; fill: none; marker-end: url(#r); }
+    </style>
+  </defs>
+  <rect width="1400" height="1000" fill="#ffffff"/>
+
+  <text class="title" x="20" y="34">NEMU 一侧：riscv32-nemu-interpreter -l nemu-log.txt -b dummy.bin 内部发生了什么</text>
+  <text class="sub" x="20" y="56">依据 nemu/src/{nemu-main.c, monitor/monitor.c, monitor/sdb/sdb.c, cpu/cpu-exec.c, isa/riscv32/{init,inst}.c, memory/paddr.c}，以及 nemu/.config。灰色 = 当前配置下关闭。</text>
+
+  <!-- ============ init_monitor ============ -->
+  <text class="sec" x="30" y="90">① 初始化：main() → init_monitor(argc, argv)</text>
+  <rect x="30" y="102" width="620" height="470" rx="6" fill="#f8fafc" stroke="#475569"/>
+
+  <rect x="46" y="116" width="588" height="50" rx="4" fill="#ffffff" stroke="#94a3b8"/>
+  <text class="h" x="58" y="136">parse_args：getopt_long(argc, argv, "-bhl:d:p:")</text>
+  <text class="t" x="58" y="156">-l → log_file；-b → sdb_set_batch_mode()；开头的 "-" 让非选项参数返回 1 → img_file</text>
+
+  <rect x="46" y="174" width="588" height="32" rx="4" fill="#ffffff" stroke="#94a3b8"/>
+  <text class="t" x="58" y="195">init_rand() 设随机种子；init_log(log_file) 打开 cpu-tests/build/nemu-log.txt</text>
+
+  <rect x="46" y="214" width="588" height="50" rx="4" fill="#ffffff" stroke="#94a3b8"/>
+  <text class="h" x="58" y="234">init_mem()：static uint8_t pmem[CONFIG_MSIZE]（128 MiB，宿主机 .bss 里的数组）</text>
+  <text class="t" x="58" y="254">CONFIG_MEM_RANDOM → memset(pmem, rand(), 128 MiB)：没被镜像覆盖的内存都是随机值</text>
+
+  <rect x="46" y="272" width="588" height="32" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+  <text class="off" x="58" y="293">IFDEF(CONFIG_DEVICE, init_device())：.config 未开启，串口 / 时钟 / VGA 都不存在</text>
+
+  <rect x="46" y="312" width="588" height="50" rx="4" fill="#ffffff" stroke="#94a3b8"/>
+  <text class="h" x="58" y="332">init_isa()：先拷入内置的 5 字小程序，再 restart()</text>
+  <text class="t" x="58" y="352">cpu.pc = RESET_VECTOR = 0x80000000；cpu.gpr[0] = 0（其他寄存器是全局变量的 0）</text>
+
+  <rect x="46" y="370" width="588" height="50" rx="4" fill="#fefce8" stroke="#a16207"/>
+  <text class="h" x="58" y="390">load_img()：fread(guest_to_host(RESET_VECTOR), size, 1, fp)</text>
+  <text class="t" x="58" y="410">guest_to_host(p) = pmem + p − 0x80000000；把 57 字节覆盖到内置程序上（日志：size = 57）</text>
+
+  <rect x="46" y="428" width="588" height="32" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+  <text class="off" x="58" y="449">init_difftest(NULL, …)：没有 --diff 参数，CONFIG_DIFFTEST 也未开启</text>
+
+  <rect x="46" y="468" width="588" height="50" rx="4" fill="#ffffff" stroke="#94a3b8"/>
+  <text class="t" x="58" y="488">init_sdb()：编译表达式正则、初始化监视点池</text>
+  <text class="t" x="58" y="508">init_disasm("riscv32-pc-linux-gnu")：CONFIG_ITRACE 用 LLVM 反汇编写日志</text>
+
+  <rect x="46" y="526" width="588" height="32" rx="4" fill="#ffffff" stroke="#94a3b8"/>
+  <text class="t" x="58" y="547">welcome()：打印 Trace: ON、Build time、"Welcome to riscv32-NEMU!"</text>
+
+  <!-- ============ exec loop ============ -->
+  <text class="sec" x="680" y="90">② 执行：engine_start() → sdb_mainloop()</text>
+  <rect x="680" y="102" width="690" height="470" rx="6" fill="#f0fdf4" stroke="#15803d"/>
+
+  <rect x="696" y="116" width="658" height="50" rx="4" fill="#ffffff" stroke="#94a3b8"/>
+  <text class="h" x="708" y="136">is_batch_mode → cmd_c(NULL) → cpu_exec(-1)，然后直接 return（不进交互循环）</text>
+  <text class="t" x="708" y="156">-1 转成 uint64_t 是 2^64−1：一直执行到状态不再是 RUNNING；g_print_step = false（不往屏幕打指令）</text>
+
+  <rect x="696" y="176" width="658" height="250" rx="4" fill="#ffffff" stroke="#15803d" stroke-width="1.4"/>
+  <text class="h" x="708" y="196">execute(n)：for (; n &gt; 0; n--)</text>
+  <text class="tm mono" x="716" y="218">exec_once(&amp;s, cpu.pc)</text>
+  <text class="tm mono" x="716" y="234">  s-&gt;pc = s-&gt;snpc = pc</text>
+  <text class="tm mono" x="716" y="250">  isa_exec_once(s):</text>
+  <text class="tm mono" x="716" y="266">    s-&gt;isa.inst.val = inst_fetch(&amp;s-&gt;snpc, 4)   // vaddr_ifetch → paddr_read; snpc += 4</text>
+  <text class="tm mono" x="716" y="282">    decode_exec(s):  s-&gt;dnpc = s-&gt;snpc</text>
+  <text class="tm mono" x="716" y="298">      INSTPAT 逐条匹配：((inst &gt;&gt; shift) &amp; mask) == key</text>
+  <text class="tm mono" x="716" y="314">      命中 → decode_operand(按类型取 rs1/rs2/imm) → 执行体 → goto 结尾</text>
+  <text class="tm mono" x="716" y="330">      R(0) = 0                                    // 每条指令后强制 x0 = 0</text>
+  <text class="tm mono" x="716" y="346">  cpu.pc = s-&gt;dnpc                                // 跳转指令改写了 dnpc</text>
+  <text class="tm mono" x="716" y="362">  （ITRACE）把 "pc: 字节 反汇编" 写进 s-&gt;logbuf</text>
+  <text class="tm mono" x="716" y="378">g_nr_guest_inst++</text>
+  <text class="tm mono" x="716" y="394">trace_and_difftest(&amp;s, cpu.pc)   // logbuf → nemu-log.txt；检查监视点</text>
+  <text class="tm mono" x="716" y="410">if (nemu_state.state != NEMU_RUNNING) break;</text>
+
+  <rect x="696" y="436" width="658" height="76" rx="4" fill="#fef2f2" stroke="#b91c1c"/>
+  <text class="h" x="708" y="456">dummy 的第 13 条指令：0x80000030  ebreak</text>
+  <text class="tm mono" x="716" y="476">INSTPAT("0000000 00001 00000 000 00000 11100 11", ebreak, N, NEMUTRAP(s-&gt;pc, R(10)));</text>
+  <text class="tm mono" x="716" y="494">→ set_nemu_state(NEMU_END, 0x80000030, a0 = 0)</text>
+  <text class="t" x="716" y="508">　　（ebreak 本身仍执行完：cpu.pc = dnpc，计数 +1，写日志，然后循环 break）</text>
+
+  <rect x="696" y="520" width="658" height="42" rx="4" fill="#ffffff" stroke="#94a3b8"/>
+  <text class="t" x="708" y="538">cpu_exec 收尾：state == END → Log("nemu: HIT GOOD TRAP at pc = 0x80000030")</text>
+  <text class="t" x="708" y="555">（halt_ret ≠ 0 则 HIT BAD TRAP）→ statistic() 打印耗时、13 条、频率</text>
+
+  <!-- ============ memory path & exit ============ -->
+  <text class="sec" x="30" y="610">③ 每一次访存都走同一条路（paddr.c）</text>
+  <rect x="30" y="622" width="620" height="186" rx="6" fill="#f8fafc" stroke="#475569"/>
+  <text class="tm mono" x="46" y="646">vaddr_read / vaddr_ifetch(addr, len)   // 还没有 MMU：直接</text>
+  <text class="tm mono" x="46" y="662">  → paddr_read(addr, len)</text>
+  <text class="tm mono" x="46" y="682">if (in_pmem(addr))                      // addr − 0x80000000 &lt; 128 MiB</text>
+  <text class="tm mono" x="46" y="698">    return host_read(pmem + addr − MBASE, len)   // 宿主机小端</text>
+  <text class="tm mono" x="46" y="716">IFDEF(CONFIG_DEVICE, return mmio_read(addr, len))  // 当前关闭</text>
+  <text class="tm mono" x="46" y="734">out_of_bound(addr) → panic → 打印寄存器 → assert(0) → SIGABRT</text>
+  <text class="t" x="46" y="760">in_pmem 用无符号减法一次比较完成上下界检查：addr &lt; MBASE 时差值回绕成很大的数。</text>
+  <text class="t" x="46" y="780">所以在 NEMU 上调用 putch → outb(0xa00003f8) 现在会直接 panic，</text>
+  <text class="t" x="46" y="798">而在 NPC 上 putch 是空函数，什么都不会发生。</text>
+
+  <text class="sec" x="680" y="610">④ 退出码：结果怎样离开 NEMU</text>
+  <rect x="680" y="622" width="690" height="186" rx="6" fill="#fef2f2" stroke="#b91c1c"/>
+  <text class="tm mono" x="696" y="646">// nemu-main.c</text>
+  <text class="tm mono" x="696" y="662">init_monitor(argc, argv);</text>
+  <text class="tm mono" x="696" y="678">engine_start();</text>
+  <text class="tm mono" x="696" y="694">return is_exit_status_bad();</text>
+  <text class="tm mono" x="696" y="718">// utils/state.c</text>
+  <text class="tm mono" x="696" y="734">good = (state == NEMU_END &amp;&amp; halt_ret == 0) || state == NEMU_QUIT;</text>
+  <text class="tm mono" x="696" y="750">return !good;</text>
+  <text class="t" x="696" y="776">GOOD TRAP → 0；BAD TRAP、非法指令（NEMU_ABORT）→ 1；越界 panic 是 SIGABRT（134）。</text>
+  <text class="t" x="696" y="796">make 看到非 0 报 "native.mk:38: run Error 1"，向上变成 2，最后记 FAIL。</text>
+
+  <!-- ============ trace ============ -->
+  <text class="sec" x="30" y="846">⑤ nemu-log.txt 里的指令踪迹（CONFIG_ITRACE，ITRACE_COND = true）：13 条，比 NPC 少 6 条</text>
+  <rect x="30" y="858" width="1340" height="128" rx="6" fill="#f8fafc" stroke="#475569"/>
+  <text class="tm mono" x="46" y="880"> 1  0x80000000: addi s0, zero, 0x0</text>
+  <text class="tm mono" x="46" y="898"> 2  0x80000004: auipc sp, 0x9</text>
+  <text class="tm mono" x="46" y="916"> 3  0x80000008: addi sp, sp, -0x4</text>
+  <text class="tm mono" x="46" y="934"> 4  0x8000000c: jal ra, 0x80000018</text>
+  <text class="tm mono" x="46" y="952"> 5  0x80000018: addi sp, sp, -0x10</text>
+  <text class="tm mono" x="486" y="880"> 6  0x8000001c: auipc a0, 0x0</text>
+  <text class="tm mono" x="486" y="898"> 7  0x80000020: addi a0, a0, 0x1c</text>
+  <text class="tm mono" x="486" y="916"> 8  0x80000024: sw ra, 0xc(sp)</text>
+  <text class="tm mono" x="486" y="934"> 9  0x80000028: jal ra, 0x80000010</text>
+  <text class="tm mono" x="486" y="952">10  0x80000010: addi a0, zero, 0x0</text>
+  <text class="tm mono" x="926" y="880">11  0x80000014: jalr zero, 0x0(ra)</text>
+  <text class="tm mono" x="926" y="898">12  0x8000002c: addi a0, a0, 0x0</text>
+  <text class="tm mono" x="926" y="916">13  0x80000030: ebreak</text>
+  <text class="t" x="46" y="976">少的原因：有 auipc（PC 相对寻址，一条就能算地址）和真正的 jal；而且 platform/nemu/trm.c 的 halt 没有 noinline，被内联进 _trm_init，省掉一次调用。</text>
+</svg>

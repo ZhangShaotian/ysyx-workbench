@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1400" height="1010" viewBox="0 0 1400 1010">
+  <!-- Deep dive, figure 1: what connects AM, NEMU and NPC. Verified against commit f4f3f9b on 2026-12-07. -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#15803d"/>
+    </marker>
+    <marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; white-space: pre; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .sec { font-size: 15px; font-weight: 700; }
+      .h { font-size: 13.5px; font-weight: 700; }
+      .t { font-size: 11.5px; fill: #374151; }
+      .tm { font-size: 11px; fill: #1f2937; }
+      .th { font-size: 12.5px; font-weight: 700; }
+      .td { font-size: 11.5px; fill: #1f2937; }
+      .box { fill: #ffffff; stroke: #475569; stroke-width: 1.3; }
+      .w { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .wg { stroke: #15803d; stroke-width: 1.8; fill: none; marker-end: url(#g); }
+      .wo { stroke: #c2410c; stroke-width: 1.8; fill: none; marker-end: url(#o); }
+      .dash { stroke: #94a3b8; stroke-width: 1.2; fill: none; stroke-dasharray: 5 4; }
+    </style>
+  </defs>
+  <rect width="1400" height="1010" fill="#ffffff"/>
+
+  <text class="title" x="20" y="34">全景：一份 dummy.c，经 AM 编译成镜像，再交给 NEMU 或 NPC 执行</text>
+  <text class="sub" x="20" y="56">三方之间没有函数调用，只靠五条「约定」对接：入口地址 · 镜像格式 · 结束指令 · 内存大小 · 退出码。依据主仓库 f4f3f9b，2026-12-07 实测。</text>
+
+  <!-- ============ Column 1: software stack ============ -->
+  <text class="sec" x="30" y="92">① 软件栈（编译期，与平台无关 → 与平台相关）</text>
+
+  <rect x="30" y="104" width="420" height="56" rx="6" fill="#eef2ff" stroke="#475569"/>
+  <text class="h" x="44" y="126">程序  am-kernels/tests/cpu-tests/tests/dummy.c</text>
+  <text class="tm mono" x="44" y="148">int main() { return 0; }</text>
+
+  <rect x="30" y="170" width="420" height="50" rx="6" fill="#eef2ff" stroke="#475569"/>
+  <text class="h" x="44" y="191">klib  →  klib-$(ARCH).a</text>
+  <text class="t" x="44" y="210">迷你 libc（memset、printf…），只调用 AM API；dummy 用不到</text>
+
+  <rect x="30" y="230" width="420" height="62" rx="6" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+  <text class="h" x="44" y="251">AM API  am/include/am.h（所有 ARCH 相同）</text>
+  <text class="tm mono" x="44" y="270">TRM: heap putch() halt()   IOE: ioe_read/write</text>
+  <text class="tm mono" x="44" y="285">CTE: cte_init yield   VME: map   MPE: cpu_count</text>
+
+  <rect x="30" y="302" width="205" height="150" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+  <text class="h" x="42" y="323">ARCH=riscv32-nemu</text>
+  <text class="tm mono" x="42" y="343">riscv/nemu/start.S</text>
+  <text class="tm mono" x="42" y="359">platform/nemu/trm.c</text>
+  <text class="t" x="42" y="377">halt = nemu_trap()</text>
+  <text class="tm mono" x="42" y="393">  mv a0,code; ebreak</text>
+  <text class="t" x="42" y="411">putch = outb(0xa00003f8)</text>
+  <text class="t" x="42" y="429">gcc -march=rv32im_zicsr</text>
+  <text class="t" x="42" y="445">PMEM_SIZE = 128 MiB</text>
+
+  <rect x="245" y="302" width="205" height="150" rx="6" fill="#fff7ed" stroke="#c2410c" stroke-width="1.5"/>
+  <text class="h" x="257" y="323">ARCH=minirv-npc</text>
+  <text class="tm mono" x="257" y="343">riscv/npc/start.S</text>
+  <text class="tm mono" x="257" y="359">riscv/npc/trm.c</text>
+  <text class="t" x="257" y="377">halt: noinline</text>
+  <text class="tm mono" x="257" y="393">  a0=code; ebreak</text>
+  <text class="t" x="257" y="411">putch 为空 · + libgcc 软乘除</text>
+  <text class="t" x="257" y="429">minirv-gcc → 8 条指令</text>
+  <text class="t" x="257" y="445">PMEM_SIZE = 512 KiB</text>
+
+  <rect x="30" y="462" width="420" height="72" rx="6" fill="#f8fafc" stroke="#475569"/>
+  <text class="h" x="44" y="483">构建胶水  abstract-machine/Makefile + scripts/</text>
+  <text class="tm mono" x="44" y="502">ARCH=minirv-npc → ISA=minirv, PLATFORM=npc</text>
+  <text class="tm mono" x="44" y="518">include scripts/$(ARCH).mk → isa/riscv.mk + platform/*.mk</text>
+
+  <line class="w" x1="240" y1="160" x2="240" y2="170"/>
+  <line class="w" x1="240" y1="220" x2="240" y2="230"/>
+  <line class="w" x1="132" y1="292" x2="132" y2="302"/>
+  <line class="w" x1="347" y1="292" x2="347" y2="302"/>
+
+  <!-- ============ Column 2: artifacts ============ -->
+  <text class="sec" x="500" y="92">② 构建产物（约定的载体）</text>
+
+  <rect x="500" y="104" width="390" height="92" rx="6" class="box"/>
+  <text class="h" x="514" y="126">build/dummy-$(ARCH).elf</text>
+  <text class="t" x="514" y="146">ld -T linker.ld --defsym=_pmem_start=0x80000000</text>
+  <text class="t" x="514" y="164">   --gc-sections -e _start</text>
+  <text class="t" x="514" y="184">ELF32 RISC-V · Entry 0x80000000 · _start 在 .text 最前</text>
+
+  <rect x="500" y="212" width="390" height="40" rx="6" class="box"/>
+  <text class="h" x="514" y="237">.txt</text>
+  <text class="t" x="560" y="237">objdump -d 反汇编，调试时按 PC 查指令</text>
+
+  <rect x="500" y="268" width="390" height="92" rx="6" fill="#fefce8" stroke="#a16207" stroke-width="1.5"/>
+  <text class="h" x="514" y="290">.bin（两平台共用的「内存快照」）</text>
+  <text class="t" x="514" y="310">objcopy -S --set-section-flags .bss=alloc,contents</text>
+  <text class="t" x="514" y="328">   -O binary：第 0 字节 = 地址 0x80000000</text>
+  <text class="t" x="514" y="348">dummy：nemu 57 B，minirv 89 B；.bss 以 0 写进文件</text>
+
+  <rect x="500" y="376" width="390" height="76" rx="6" fill="#fff7ed" stroke="#c2410c" stroke-width="1.5"/>
+  <text class="h" x="514" y="398">.hex + halt 地址（只有 NPC）</text>
+  <text class="t" x="514" y="418">npc/scripts/run_am.py：每 4 字节一行（小端→字）</text>
+  <text class="t" x="514" y="438">nm 找 T halt → HALT=0x80000020，供 PASS 判定</text>
+
+  <path class="w" d="M450,140 L500,140"/>
+  <path class="w" d="M695,196 L695,212"/>
+  <path class="w" d="M695,252 L695,268"/>
+  <path class="wo" d="M695,360 L695,376"/>
+
+  <rect x="500" y="466" width="390" height="68" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="5 4"/>
+  <text class="h" x="514" y="488">为什么喂 .bin 而不是 .elf？</text>
+  <text class="t" x="514" y="508">平台不用懂 ELF：.bin 是「复位那一刻的内存」，</text>
+  <text class="t" x="514" y="525">fread / $readmemh 就能装载，和真实 ROM 烧录一致。</text>
+
+  <!-- ============ Column 3: platforms ============ -->
+  <text class="sec" x="940" y="92">③ 执行平台（「硬件」）</text>
+
+  <rect x="940" y="104" width="430" height="196" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+  <text class="h" x="954" y="126">NEMU：C 写的指令集模拟器（解释执行）</text>
+  <text class="tm mono" x="954" y="146">nemu/build/riscv32-nemu-interpreter -l log -b dummy.bin</text>
+  <text class="t" x="954" y="166">load_img：fread .bin → pmem[0]（= 0x80000000）</text>
+  <text class="t" x="954" y="184">init_isa：cpu.pc = RESET_VECTOR = 0x80000000</text>
+  <text class="t" x="954" y="202">-b 批处理：cmd_c → cpu_exec(-1)，取指 / 译码 / 执行</text>
+  <text class="t" x="954" y="220">ebreak → NEMUTRAP(pc, R(10)) → nemu_state = END</text>
+  <text class="t" x="954" y="238">a0==0 → HIT GOOD TRAP；否则 HIT BAD TRAP</text>
+  <text class="t" x="954" y="256">main 返回 is_exit_status_bad() → 进程退出码 0 / 1</text>
+  <text class="t" x="954" y="282">dummy：13 条指令，停在 pc=0x80000030</text>
+
+  <rect x="940" y="316" width="430" height="218" rx="6" fill="#fff7ed" stroke="#c2410c" stroke-width="1.5"/>
+  <text class="h" x="954" y="338">NPC：自己写的 RTL，经 Verilator 编译成 C++ 模型</text>
+  <text class="tm mono" x="954" y="358">Vysyx_v3_TopProc_minirv wave.fst +hex=… +base=80000000</text>
+  <text class="tm mono" x="954" y="374">                        +cycles=1000000 +halt=80000020</text>
+  <text class="t" x="954" y="394">ROM、RAM 各用 $readmemh 装同一个 .hex</text>
+  <text class="t" x="954" y="412">异步复位：PC ← +base = 0x80000000，寄存器清 0</text>
+  <text class="t" x="954" y="430">单周期：每个 posedge 执行一条指令（CPI = 1）</text>
+  <text class="t" x="954" y="448">ebreak → DPI-C sim_exit() → 记下 pc、a0 → gotFinish</text>
+  <text class="t" x="954" y="466">pc==halt 且 a0==0 → [RESULT] PASS，否则 FAIL</text>
+  <text class="t" x="954" y="484">跑满 CYCLES 未见 ebreak → TIMEOUT</text>
+  <text class="t" x="954" y="502">main_sim.cpp return 0 / 1 → 进程退出码</text>
+  <text class="t" x="954" y="524">dummy：19 个周期，halt_pc=0x80000020</text>
+
+  <path class="wg" d="M890,320 C915,320 915,200 940,200"/>
+  <path class="wo" d="M890,414 L940,414"/>
+
+  <!-- ============ Bottom: contracts table ============ -->
+  <text class="sec" x="30" y="574">④ 五条约定：AM 与平台之间唯一的「接口」</text>
+  <rect x="30" y="586" width="1340" height="34" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text class="th" x="44" y="608">约定</text>
+  <text class="th" x="190" y="608">AM / 软件侧</text>
+  <text class="th" x="610" y="608">NEMU 侧</text>
+  <text class="th" x="980" y="608">NPC 侧</text>
+
+  <rect x="30" y="620" width="1340" height="50" fill="#ffffff" stroke="#e2e8f0"/>
+  <text class="h" x="44" y="650">① 入口 / 复位 PC</text>
+  <text class="td" x="190" y="640">linker.ld：. = _pmem_start + _entry_offset</text>
+  <text class="td" x="190" y="658">*(entry) 排在 .text 最前 → _start @ 0x80000000</text>
+  <text class="td" x="610" y="640">RESET_VECTOR = CONFIG_MBASE + CONFIG_PC_RESET_OFFSET</text>
+  <text class="td" x="610" y="658">= 0x80000000 + 0</text>
+  <text class="td" x="980" y="640">+base=80000000 → base_addr → pc_file.reset_pc</text>
+  <text class="td" x="980" y="658">run_am.py 检查 ELF e_entry 必须 = 0x80000000</text>
+
+  <rect x="30" y="670" width="1340" height="50" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="h" x="44" y="700">② 镜像格式</text>
+  <text class="td" x="190" y="690">objcopy -O binary：从 0x80000000 起的平坦字节</text>
+  <text class="td" x="190" y="708">.bss 被强制写成 0（start.S 不清零 .bss）</text>
+  <text class="td" x="610" y="690">fread(guest_to_host(RESET_VECTOR), size)</text>
+  <text class="td" x="610" y="708">pmem 其余部分是 memset(rand()) 的随机值</text>
+  <text class="td" x="980" y="690">.bin → .hex（每行一个 32 位字）→ $readmemh</text>
+  <text class="td" x="980" y="708">ROM 其余填 NOP(0x13)，RAM 其余填 0</text>
+
+  <rect x="30" y="720" width="1340" height="50" fill="#ffffff" stroke="#e2e8f0"/>
+  <text class="h" x="44" y="750">③ 程序结束</text>
+  <text class="td" x="190" y="740">_trm_init: ret = main(mainargs); halt(ret)</text>
+  <text class="td" x="190" y="758">halt: a0 = code; ebreak（0x00100073）</text>
+  <text class="td" x="610" y="740">INSTPAT ebreak → NEMUTRAP(s->pc, R(10))</text>
+  <text class="td" x="610" y="758">set_nemu_state(NEMU_END, pc, a0)</text>
+  <text class="td" x="980" y="740">inst==0x00100073 @posedge → sim_exit()（DPI-C）</text>
+  <text class="td" x="980" y="758">exit_pc==+halt 且 exit_a0==0 才算 PASS</text>
+
+  <rect x="30" y="770" width="1340" height="50" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="h" x="44" y="800">④ 内存大小</text>
+  <text class="td" x="190" y="790">heap = [_heap_start, _pmem_start + PMEM_SIZE)</text>
+  <text class="td" x="190" y="808">nemu.h 128 MiB；npc/trm.c 的 __ISA_MINIRV__ 分支 512 KiB</text>
+  <text class="td" x="610" y="790">CONFIG_MSIZE = 0x8000000（128 MiB）</text>
+  <text class="td" x="610" y="808">越界：有 CONFIG_DEVICE 走 MMIO，否则 panic</text>
+  <text class="td" x="980" y="790">MEM_DEPTH = 131072 字 = 512 KiB（ROM、RAM 各一份）</text>
+  <text class="td" x="980" y="808">run_am.py 拒绝 &gt; 512 KiB 的 .bin；越界访存 $fatal</text>
+
+  <rect x="30" y="820" width="1340" height="50" fill="#ffffff" stroke="#e2e8f0"/>
+  <text class="h" x="44" y="850">⑤ 结果上报</text>
+  <text class="td" x="190" y="840">cpu-tests/Makefile：if make -s -f Makefile.dummy … run</text>
+  <text class="td" x="190" y="858">成功 → [dummy] PASS；失败 → ***FAIL***（写进 .result）</text>
+  <text class="td" x="610" y="840">进程退出码 → native.mk 的 run 目标</text>
+  <text class="td" x="610" y="858">→ platform/nemu.mk 的 run 目标 → 上层 if</text>
+  <text class="td" x="980" y="840">Vtop 退出码 → run_image.py → make sim → run_am.py</text>
+  <text class="td" x="980" y="858">→ platform/npc.mk 的 run 目标 → 上层 if</text>
+
+  <rect x="30" y="890" width="1340" height="96" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="5 4"/>
+  <text class="h" x="44" y="914">一句话讲清楚</text>
+  <text class="t" x="44" y="936">AM 把「程序需要的运行时」抽象成 TRM/IOE/CTE/VME/MPE 五组 API；每个 ARCH 用自己的 start.S / trm.c / 编译参数实现它们，产出一个从 0x80000000 开始的平坦镜像。</text>
+  <text class="t" x="44" y="956">NEMU 和 NPC 都不认识 AM：它们只是「从 0x80000000 开始取指、遇到 ebreak 停下并看 a0」的机器。所以同一份 dummy.c 换一个 ARCH 就能跑在另一个平台上，</text>
+  <text class="t" x="44" y="976">而平台的判定结果最终化为进程退出码，层层传回 cpu-tests 的 Makefile，变成 PASS / FAIL。</text>
+</svg>
