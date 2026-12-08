@@ -146,7 +146,7 @@
 
   <!-- ===== bottom: bss + key facts ===== -->
   <rect x="30" y="560" width="1350" height="352" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="5 4"/>
-  <text class="sec" x="46" y="586">面试常问的几个点（都已实测）</text>
+  <text class="sec" x="46" y="586">几个关键细节（都已实测）</text>
 
   <text class="h" x="46" y="614">1. 谁把 .bss 清零？</text>
   <text class="t" x="66" y="634">start.S 只设置 s0 和 sp，没有清 .bss 的循环。靠的是 objcopy --set-section-flags .bss=alloc,contents：</text>

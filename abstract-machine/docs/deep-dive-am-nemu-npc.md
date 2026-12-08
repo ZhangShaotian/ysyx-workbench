@@ -4,7 +4,7 @@
 >
 > **工具链**：riscv64-linux-gnu-gcc 13.3.0 · GNU ld 2.42 · Verilator 5.020 · GNU Make 4.3 · Python 3.12.3。
 >
-> **与其他文档的关系**：[`README.md`](README.md) 是 AM 的概览；[`modules/`](modules/README.md) 按 TRM/IOE/CTE/VME/MPE 讲模块。本文只做一件事：**把下面两条命令从敲下回车到打印 PASS 的全过程拆到「每一个进程、每一个文件、每一条指令、每一个时钟沿」**，并给出面试时必须能回答的问题清单（§14）。
+> **与其他文档的关系**：[`README.md`](README.md) 是 AM 的概览；[`modules/`](modules/README.md) 按 TRM/IOE/CTE/VME/MPE 讲模块。本文只做一件事：**把下面两条命令从敲下回车到打印 PASS 的全过程拆到「每一个进程、每一个文件、每一条指令、每一个时钟沿」**，并在最后给出一份检验理解程度的自测问题清单（§14）。
 >
 > ```bash
 > make -C am-kernels/tests/cpu-tests ARCH=minirv-npc   ALL=dummy run   # 命令 A：跑在自己写的 RTL 上
@@ -28,13 +28,13 @@
 11. [调试手册](#11-调试手册)
 12. [如何自己复现本文的每个数字](#12-如何自己复现本文的每个数字)
 13. [源码索引](#13-源码索引)
-14. [面试必答问题清单](#14-面试必答问题清单)
+14. [自测问题清单](#14-自测问题清单)
 
 ---
 
 ## 1. 先给答案：30 秒版与 2 分钟版
 
-### 30 秒版（电梯演讲）
+### 30 秒版
 
 > AM 是一层很薄的裸机运行时：它用 `am.h` 定义了一组与平台无关的 API（TRM/IOE/CTE/VME/MPE），每个 `ARCH` 用自己的 `start.S`、`trm.c` 和编译参数去实现它们，最后产出一个**从 0x80000000 开始的平坦内存镜像**。NEMU 和 NPC 都不知道 AM 的存在，它们只是「复位后从 0x80000000 取指，遇到 `ebreak` 就停下并检查 `a0`」的机器。判定结果被转换成**进程退出码**，层层传回 cpu-tests 的 Makefile，变成 PASS / FAIL。
 
@@ -89,7 +89,7 @@ run: image
 		--nm $(CROSS_COMPILE)nm --module $(MODULENAME) --cycles $(CYCLES) --wave $(WAVE)
 ```
 
-面试时如果被问「AM 和 NEMU/NPC 是怎么连起来的」，**先说五条约定，再指出这两条 `run` 规则**，就抓住了要点。
+要回答「AM 和 NEMU/NPC 是怎么连起来的」，**先说五条约定，再指出这两条 `run` 规则**，就抓住了要点。
 
 ---
 
@@ -239,7 +239,7 @@ run: all
 
 6. **`-include scripts/$(ARCH).mk`**（第 96 行）。`minirv-npc.mk` 依次 include `isa/riscv.mk` 与 `platform/npc.mk`，然后覆盖 `CC/AS/CXX` 为 `minirv-gcc/g++`、追加 `-march=rv32e_zicsr -mabi=ilp32e`、追加 libgcc 源文件。
 
-**一个容易被问到的细节——「# overwrite」注释为什么成立？**
+**一个容易忽略的细节——「# overwrite」注释为什么成立？**
 `CFLAGS` 第一次出现时用的是 `+=`，此前未定义，所以它是**递归展开**变量；`isa/riscv.mk` 里 `CFLAGS += $(COMMON_CFLAGS) -static` 追加的是未展开的 `$(COMMON_CFLAGS)` 文本。之后 `minirv-npc.mk` 再 `COMMON_CFLAGS += -march=rv32e_zicsr -mabi=ilp32e`，等到真正执行编译命令时才展开，于是命令行里同时出现 `-march=rv64g … -march=rv32e_zicsr`，**gcc 取最后一个 `-march`**。链接参数同理：`-melf64lriscv … -melf32lriscv`，ld 取最后一个。
 
 实际的编译命令（`make -n` 打印，路径缩写）：
@@ -253,7 +253,7 @@ minirv-gcc -std=gnu11 -O2 -MMD -Wall -Werror -I…/cpu-tests/include -I$AM_HOME/
   -ffreestanding -D_LIBC_LIMITS_H_ -c -o …/build/minirv-npc/tests/dummy.o …/tests/dummy.c
 ```
 
-各选项的作用（面试常问）：
+各选项的作用：
 
 | 选项 | 作用 |
 | --- | --- |
@@ -537,7 +537,7 @@ void sim_exit() {                        // 在 eval() 内部被调用
 3. `_nba_comb`：重新计算组合逻辑，`debug_pc` 端口这时才变成 0x80000024。
 4. 回到 `main`：`++cycles` 得 19，`gotFinish()` 为真，退出循环。`[STATE]` 读到的是第 3 步之后的值。
 
-> **面试加分点**：这个设计**依赖 Verilator 的调度顺序**（DPI 调用发生在端口刷新之前）。更稳健的写法是把要的值作为参数传出去：`import "DPI-C" function void sim_exit(input int pc, input int a0);` 然后 `sim_exit(pc_out, rf[10])`。
+> **注意**：这个设计**依赖 Verilator 的调度顺序**（DPI 调用发生在端口刷新之前）。更稳健的写法是把要的值作为参数传出去：`import "DPI-C" function void sim_exit(input int pc, input int a0);` 然后 `sim_exit(pc_out, rf[10])`。
 
 #### 4.10.5 判定
 
@@ -910,7 +910,7 @@ NEMU：没有指令数上限，会一直执行下去，只能手动 Ctrl-C。itr
 
 ## 10. 验证过程中发现的问题与坑
 
-写这份文档时实际跑了一遍，发现了下面这些与文档或预期不一致的地方。**这些都没有修改**，只是记录；面试时主动提出并说明原因，比被问住要好得多。
+写这份文档时实际跑了一遍，发现了下面这些与文档或预期不一致的地方。**这些都没有修改**，只是记录下来，供以后修复时参考。
 
 ### 10.1 minirv-npc 下 `.d` 依赖文件被覆盖：`mainargs` 和头文件改动不会触发重编
 
@@ -1067,9 +1067,9 @@ grep -n "sim_exit\|_nba_sequent" npc/build/ysyx_v3_TopProc_minirv/obj_dir/*DepSe
 
 ---
 
-## 14. 面试必答问题清单
+## 14. 自测问题清单
 
-下面的问题按主题分组，难度从基础到深入。每题都给了简短的参考答案（点开查看），括号里是本文对应章节。建议先遮住答案自己说一遍，**能在 30 秒内说清楚、并能指出具体文件和行为证据**才算过关。
+下面的问题按主题分组，难度从基础到深入。每题都给了简短的参考答案（点开查看），括号里是本文对应章节。建议先遮住答案自己回答一遍，**能说清楚原理、并能指出具体文件和实际行为作为证据**，才算真正理解。
 
 ### A. 全局架构
 
@@ -1652,9 +1652,9 @@ AM 不需要改，五条约定不变。测试平台要改：ebreak 要在提交�
 内存初值（NEMU 随机、NPC 为 0）、寄存器初值、复位 PC、镜像装载位置；DiffTest 初始化时要把 DUT 的内存和寄存器拷给 REF。另外 NEMU 必须支持 minirv 程序使用的所有指令（它支持），且两边对 ebreak 的处理要一致。
 </details>
 
-<details><summary>J7. 如果面试官问「这里面你自己写了什么」，怎么回答？</summary>
+<details><summary>J7. 这套流程里，哪些部分来自课程框架，哪些是本仓库自己实现的？</summary>
 
-按事实说，并以 `git log` 为准（下面是从提交记录里看到的，请按你的实际情况调整）：v1→v3 的 RTL（单周期、8 条指令、DPI-C 结束、halt 检查）、`main_sim.cpp` 的测试平台与判定、`run_am.py`/`run_image.py` 的镜像转换与校验、AM 的 minirv-npc `run` 目标与 `halt`、NEMU 的指令实现与批处理模式、klib 的字符串函数。框架部分（AM Makefile、minirv-gcc、NEMU 框架）来自课程，要能讲清它们的原理和你发现的问题。
+以 `git log` 为准。本仓库实现的部分：v1→v3 的 RTL（单周期、8 条指令、DPI-C 结束、halt 检查）、`main_sim.cpp` 的测试平台与判定、`run_am.py`/`run_image.py` 的镜像转换与校验、AM 的 minirv-npc `run` 目标与 `halt`、NEMU 的指令实现与批处理模式、klib 的字符串函数。来自课程框架的部分：AM Makefile、minirv-gcc、NEMU 框架。对框架部分同样要理解原理，并清楚其中已知的问题（§10）。
 </details>
 
 <details><summary>J8. 这套架构最大的局限是什么？</summary>
@@ -1662,12 +1662,12 @@ AM 不需要改，五条约定不变。测试平台要改：ebreak 要在提交�
 ① 平台与程序只靠约定，没有协议版本或校验，约定一变两边都要改；② minirv 方案性能差、限制多（tp/gp/栈、无中断）；③ NPC 的结果判定依赖仿真器调度细节；④ 构建依赖追踪有漏洞（§10.1）；⑤ 没有输出设备，调试只能靠波形和寄存器快照。
 </details>
 
-<details><summary>J9. 用一张图向面试官讲清楚整个流程，你会画哪几个框？</summary>
+<details><summary>J9. 如果要用一张图讲清楚整个流程，应该画哪几个框？</summary>
 
 左：dummy.c → klib → AM API → ARCH 实现（start.S/trm.c）；中：.elf → .bin（→ .hex + halt）；右：NEMU（fread、取指译码执行、ebreak→NEMUTRAP）和 NPC（$readmemh、单周期、ebreak→DPI-C）；底：五条约定和退出码回传。即本文图 1。
 </details>
 
-<details><summary>J10. 两小时的面试里，最可能被追问到底的三个点？</summary>
+<details><summary>J10. 整个流程里最值得深入理解的三个点是什么？</summary>
 
-① ebreak 那一拍的时序与 DPI-C（§4.10.4）；② minirv 如何用 8 条指令实现分支和逻辑运算（§4.4）；③ 链接脚本、入口地址、.bss 清零与镜像格式（§4.6、§4.7、§6）。每个点都要能从「为什么」讲到「具体在哪一行代码」，并给出实测证据。
+① ebreak 那一拍的时序与 DPI-C（§4.10.4）；② minirv 如何用 8 条指令实现分支和逻辑运算（§4.4）；③ 链接脚本、入口地址、.bss 清零与镜像格式（§4.6、§4.7、§6）。每个点都应该能从「为什么」讲到「具体在哪一行代码」，并有实测证据支撑。
 </details>
