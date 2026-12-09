@@ -1,0 +1,60 @@
+// NEMU DiffTest (NEMU as DUT): init_difftest, difftest_step and the two skip mechanisms.
+// Render with ../build.sh. rev 1, 2026-12-09.
+digraph G {
+  graph [fontname="Noto Sans CJK SC", fontsize=12, bgcolor="white", pad=0.3, nodesep=0.25, ranksep=0.42,
+         rankdir=TB, labelloc=t, labeljust=l,
+         label=<<B><FONT POINT-SIZE="18">DiffTest：NEMU 作为 DUT，每条指令和 REF 对比寄存器</FONT></B><BR/><FONT POINT-SIZE="11" COLOR="#4b5563">src/cpu/difftest/dut.c，只在 CONFIG_DIFFTEST=y 时编译这些实现（否则 difftest_* 是 cpu/difftest.h 里的空 inline 函数）。点线 = 通过 dlsym 得到的函数指针调用 REF</FONT><BR/> >];
+  node  [fontname="Noto Sans Mono CJK SC", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#475569", penwidth=1.1, margin="0.1,0.05", height=0.3];
+  edge  [fontname="Noto Sans CJK SC", fontsize=9.5, color="#334155", arrowsize=0.6, penwidth=1.0];
+
+  subgraph cluster_init {
+    label=<<B>初始化（init_monitor 第 ⑧ 步）</B>>; style="rounded,filled"; fillcolor="#fefce8"; color="#ca8a04"; fontcolor="#854d0e";
+    init_difftest [label=<<B>init_difftest</B>(ref_so_file, img_size, port)<BR/><FONT POINT-SIZE="9">ref_so_file 来自 --diff=…，即 tools/spike-diff 等编出的 .so</FONT>>, fillcolor="#fef9c3", color="#ca8a04"];
+    dl [label=<dlopen(ref_so_file) + dlsym ×5<BR/><FONT POINT-SIZE="9">difftest_memcpy / regcpy / exec / raise_intr / init</FONT>>, style="rounded,dashed", color="#94a3b8", fontcolor="#475569"];
+    r_init [label=<ref_difftest_init(port)>];
+    r_mem  [label=<ref_difftest_memcpy(RESET_VECTOR, guest_to_host(RESET_VECTOR), img_size, TO_REF)<BR/><FONT POINT-SIZE="9">把镜像拷给 REF</FONT>>];
+    r_reg0 [label=<ref_difftest_regcpy(&amp;cpu, TO_REF)<BR/><FONT POINT-SIZE="9">把初始寄存器拷给 REF</FONT>>];
+  }
+
+  subgraph cluster_step {
+    label=<<B>每条指令：execute → trace_and_difftest → difftest_step(pc, npc)</B>>; style="rounded,filled"; fillcolor="#fff7ed"; color="#ea580c"; fontcolor="#9a3412";
+    trace [label="trace_and_difftest", fillcolor="#ffedd5", color="#ea580c"];
+    step [label=<<B>difftest_step</B>(pc, npc)>, fillcolor="#fef9c3", color="#ca8a04"];
+    d1 [label=<skip_dut_nr_inst &gt; 0 ？<BR/><FONT POINT-SIZE="9">等 DUT 追上 REF</FONT>>, shape=diamond, style="filled", fillcolor="#fefce8", color="#ca8a04", margin="0.02,0.02"];
+    d2 [label=<is_skip_ref ？<BR/><FONT POINT-SIZE="9">这条指令要跳过</FONT>>, shape=diamond, style="filled", fillcolor="#fefce8", color="#ca8a04", margin="0.02,0.02"];
+    catchup [label=<regcpy(&amp;ref_r, TO_DUT)<BR/><FONT POINT-SIZE="9">ref_r.pc == npc → checkregs；否则计数减 1，减到 0 panic</FONT>>];
+    sync [label=<ref_difftest_regcpy(&amp;cpu, TO_REF)<BR/><FONT POINT-SIZE="9">不比较，直接把 DUT 状态同步给 REF</FONT>>];
+    normal [label=<ref_difftest_exec(1)<BR/>ref_difftest_regcpy(&amp;ref_r, TO_DUT)>];
+    checkregs [label=<<B>checkregs</B>(&amp;ref_r, pc)>, fillcolor="#fef9c3", color="#ca8a04"];
+    isa_check [label=<<B>isa_difftest_checkregs</B><BR/><FONT POINT-SIZE="9">isa/riscv32/difftest/dut.c<BR/>当前直接 return false —— PA2 待实现</FONT>>, fillcolor="#fee2e2", color="#b91c1c"];
+    abort [label=<nemu_state = ABORT<BR/>isa_reg_display()>, fillcolor="#fee2e2", color="#b91c1c"];
+    check_reg [label=<difftest_check_reg(name, pc, ref, dut)<BR/><FONT POINT-SIZE="9">cpu/difftest.h 提供的辅助函数，可在 isa_difftest_checkregs 里用</FONT>>, style="rounded,dashed"];
+  }
+
+  subgraph cluster_skip {
+    label=<<B>谁会要求跳过</B>>; style="rounded,filled"; fillcolor="#f8fafc"; color="#94a3b8"; fontcolor="#334155";
+    skip_ref [label=<<B>difftest_skip_ref</B><BR/><FONT POINT-SIZE="9">is_skip_ref = true</FONT>>, fillcolor="#fef9c3", color="#ca8a04"];
+    skip_dut [label=<difftest_skip_dut(nr_ref, nr_dut)<BR/><FONT POINT-SIZE="9">处理 QEMU 一次执行多条；目前没人调用</FONT>>, style="rounded,dashed"];
+    find_mapid [label=<find_mapid_by_addr<BR/><FONT POINT-SIZE="9">访问了设备（MMIO）</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    set_state [label=<set_nemu_state<BR/><FONT POINT-SIZE="9">ebreak / 非法指令</FONT>>, fillcolor="#e2e8f0", color="#64748b"];
+  }
+
+  ref [label=<<B>REF .so</B><BR/><FONT POINT-SIZE="9">tools/spike-diff · qemu-diff · kvm-diff<BR/>或 NEMU 自己编成 .so（cpu/difftest/ref.c）</FONT>>, shape=box3d, fillcolor="#f1f5f9", color="#64748b"];
+
+  init_difftest -> dl;
+  init_difftest -> r_init -> r_mem -> r_reg0 [style=dotted];
+  trace -> step;
+  step -> d1;
+  d1 -> catchup [label=" 是"];
+  d1 -> d2 [label=" 否"];
+  d2 -> sync [label=" 是（然后清除标志）"];
+  d2 -> normal [label=" 否"];
+  normal -> checkregs; catchup -> checkregs;
+  checkregs -> isa_check;
+  isa_check -> abort [label=" false", color="#b91c1c", fontcolor="#b91c1c"];
+  isa_check -> check_reg [style=dashed];
+  find_mapid -> skip_ref; set_state -> skip_ref;
+  skip_ref -> d2 [style=dashed, color="#ca8a04", constraint=false];
+  skip_dut -> d1 [style=dashed, color="#94a3b8", constraint=false];
+  r_reg0 -> ref [style=dotted]; normal -> ref [style=dotted]; sync -> ref [style=dotted];
+}

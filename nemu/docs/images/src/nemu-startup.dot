@@ -1,0 +1,93 @@
+// NEMU startup call chain: main -> init_monitor -> ... -> engine_start -> sdb_mainloop.
+// Render with ../build.sh. rev 1, 2026-12-09.
+digraph G {
+  graph [fontname="Noto Sans CJK SC", fontsize=12, bgcolor="white", pad=0.3, nodesep=0.16, ranksep=0.32,
+         rankdir=LR, labelloc=t, labeljust=l,
+         label=<<B><FONT POINT-SIZE="18">启动流程：main() 到 (nemu) 提示符</FONT></B><BR/><FONT POINT-SIZE="11" COLOR="#4b5563">从左到右是调用深度，同一列从上到下是调用顺序（①…⑪）。虚线 = 只在对应 CONFIG_* 打开时调用；灰色 = 外部库函数</FONT><BR/> >];
+  node  [fontname="Noto Sans Mono CJK SC", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#475569", penwidth=1.1, margin="0.1,0.04", height=0.28];
+  edge  [fontname="Noto Sans CJK SC", fontsize=9.5, color="#334155", arrowsize=0.6, penwidth=1.0];
+
+  main [label=<<B>main</B><BR/><FONT POINT-SIZE="9">nemu-main.c</FONT>>, fillcolor="#0f172a", fontcolor="white", color="#0f172a"];
+
+  init_monitor [label=<<B>init_monitor</B><BR/><FONT POINT-SIZE="9">monitor/monitor.c</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+  engine_start [label=<<B>engine_start</B><BR/><FONT POINT-SIZE="9">engine/interpreter/init.c</FONT>>, fillcolor="#e2e8f0", color="#64748b"];
+  is_exit_status_bad [label=<<B>is_exit_status_bad</B><BR/><FONT POINT-SIZE="9">utils/state.c → 进程退出码</FONT>>, fillcolor="#f1f5f9", color="#94a3b8"];
+
+  // init_monitor children (in order)
+  parse_args   [label=<① parse_args<BR/><FONT POINT-SIZE="9">-b -l -d -p IMG</FONT>>];
+  init_rand    [label=<② init_rand<BR/><FONT POINT-SIZE="9">utils/timer.c</FONT>>];
+  init_log     [label=<③ init_log<BR/><FONT POINT-SIZE="9">utils/log.c</FONT>>];
+  init_mem     [label=<④ init_mem<BR/><FONT POINT-SIZE="9">memory/paddr.c</FONT>>, fillcolor="#ede9fe", color="#7c3aed"];
+  init_device  [label=<⑤ init_device<BR/><FONT POINT-SIZE="9">device/device.c</FONT>>, fillcolor="#ccfbf1", color="#0d9488", style="rounded,filled,dashed"];
+  init_isa     [label=<⑥ init_isa<BR/><FONT POINT-SIZE="9">isa/riscv32/init.c</FONT>>, fillcolor="#dcfce7", color="#16a34a"];
+  load_img     [label=<⑦ load_img<BR/><FONT POINT-SIZE="9">monitor.c</FONT>>];
+  init_difftest[label=<⑧ init_difftest<BR/><FONT POINT-SIZE="9">cpu/difftest/dut.c</FONT>>, fillcolor="#fef9c3", color="#ca8a04"];
+  init_sdb     [label=<⑨ init_sdb<BR/><FONT POINT-SIZE="9">monitor/sdb/sdb.c</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+  init_disasm  [label=<⑩ init_disasm<BR/><FONT POINT-SIZE="9">utils/disasm.cc</FONT>>];
+  welcome      [label=<⑪ welcome<BR/><FONT POINT-SIZE="9">打印 Welcome to riscv32-NEMU!</FONT>>];
+
+  // grandchildren
+  sdb_set_batch_mode [label="sdb_set_batch_mode"];
+  getopt_long [label="getopt_long", color="#94a3b8", fontcolor="#64748b", style="rounded,dashed"];
+  get_time_internal [label="get_time_internal"];
+  srand [label="srand", color="#94a3b8", fontcolor="#64748b", style="rounded,dashed"];
+  fopen_log [label="fopen(log_file)", color="#94a3b8", fontcolor="#64748b", style="rounded,dashed"];
+  memset_pmem [label=<memset(pmem, rand())<BR/><FONT POINT-SIZE="9">CONFIG_MEM_RANDOM</FONT>>, color="#94a3b8", fontcolor="#64748b", style="rounded,dashed"];
+
+  init_map [label="init_map"];
+  init_serial [label="init_serial"]; init_timer [label="init_timer"]; init_vga [label="init_vga"];
+  init_i8042 [label="init_i8042"]; init_audio [label="init_audio"]; init_disk [label="init_disk"];
+  init_sdcard [label="init_sdcard"]; init_alarm [label="init_alarm"];
+
+  isa_memcpy [label=<memcpy(guest_to_host(RESET_VECTOR), img)<BR/><FONT POINT-SIZE="9">内置 5 条指令的镜像</FONT>>];
+  restart [label=<restart<BR/><FONT POINT-SIZE="9">cpu.pc = 0x80000000; gpr[0] = 0</FONT>>];
+
+  img_read [label=<fread → guest_to_host(RESET_VECTOR)<BR/><FONT POINT-SIZE="9">覆盖内置镜像；没给 IMG 就返回 4096</FONT>>];
+
+  dl [label=<dlopen / dlsym ×5<BR/><FONT POINT-SIZE="9">ref_difftest_memcpy/regcpy/exec/raise_intr/init</FONT>>];
+  ref_init [label=<ref_difftest_init(port)<BR/>ref_difftest_memcpy(… DIFFTEST_TO_REF)<BR/>ref_difftest_regcpy(&amp;cpu, DIFFTEST_TO_REF)>];
+
+  init_regex [label=<init_regex<BR/><FONT POINT-SIZE="9">sdb/expr.c：regcomp 所有 rules[]</FONT>>];
+  init_wp_pool [label=<init_wp_pool<BR/><FONT POINT-SIZE="9">sdb/watchpoint.c：32 个空闲监视点</FONT>>];
+  llvm [label=<LLVM TargetRegistry …<BR/><FONT POINT-SIZE="9">"riscv32-pc-linux-gnu"</FONT>>, color="#94a3b8", fontcolor="#64748b", style="rounded,dashed"];
+
+  sdb_mainloop [label=<<B>sdb_mainloop</B><BR/><FONT POINT-SIZE="9">batch 模式直接 cmd_c(NULL)<BR/>否则循环 rl_gets → cmd_table</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+
+  main -> init_monitor [label=" 1"];
+  main -> engine_start [label=" 2"];
+  main -> is_exit_status_bad [label=" 3  return"];
+
+  init_monitor -> parse_args;
+  init_monitor -> init_rand;
+  init_monitor -> init_log;
+  init_monitor -> init_mem;
+  init_monitor -> init_device [style=dashed, label=" CONFIG_DEVICE"];
+  init_monitor -> init_isa;
+  init_monitor -> load_img;
+  init_monitor -> init_difftest [label=" 未开 DIFFTEST 时是空函数"];
+  init_monitor -> init_sdb;
+  init_monitor -> init_disasm [style=dashed, label=" CONFIG_ITRACE"];
+  init_monitor -> welcome;
+
+  parse_args -> getopt_long;
+  parse_args -> sdb_set_batch_mode [label=" -b"];
+  init_rand -> get_time_internal; init_rand -> srand;
+  init_log -> fopen_log [label=" -l FILE"];
+  init_mem -> memset_pmem [style=dashed];
+  init_device -> init_map;
+  init_device -> init_serial; init_device -> init_timer; init_device -> init_vga; init_device -> init_i8042;
+  init_device -> init_audio; init_device -> init_disk; init_device -> init_sdcard; init_device -> init_alarm;
+  init_isa -> isa_memcpy; init_isa -> restart;
+  load_img -> img_read;
+  init_difftest -> dl [style=dashed, label=" CONFIG_DIFFTEST"];
+  init_difftest -> ref_init [style=dashed];
+  init_sdb -> init_regex; init_sdb -> init_wp_pool;
+  init_disasm -> llvm;
+
+  engine_start -> sdb_mainloop;
+
+  subgraph cluster_run {
+    label=<<B>2  engine_start：进入交互循环，直到 q / 程序结束</B>>; style="rounded,filled"; fillcolor="#f8fafc"; color="#94a3b8"; fontcolor="#334155";
+    engine_start; sdb_mainloop;
+  }
+}

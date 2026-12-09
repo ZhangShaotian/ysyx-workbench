@@ -1,0 +1,230 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1350" height="960" viewBox="0 0 1350 960">
+  <!-- NEMU module overview (hand drawn). Verified against nemu/src at c25f873 + nemu/.config, 2026-12-09. -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; fill: #111827; }
+      .mono { font-family: "Noto Sans Mono CJK SC", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .title { font-size: 22px; font-weight: 700; }
+      .sub { font-size: 12.5px; fill: #4b5563; }
+      .cl { font-size: 13.5px; font-weight: 700; }
+      .nh { font-size: 12.5px; font-weight: 700; }
+      .nt { font-size: 10.8px; fill: #374151; }
+      .lb { font-size: 11px; fill: #1f2937; }
+      .node { fill: #ffffff; stroke: #475569; stroke-width: 1.2; }
+      .dark { fill: #0f172a; stroke: #0f172a; }
+      .w  { stroke: #334155; stroke-width: 1.5; fill: none; marker-end: url(#a); }
+      .wd { stroke: #334155; stroke-width: 1.5; fill: none; marker-end: url(#a); stroke-dasharray: 6 4; }
+      .wp { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#a); stroke-dasharray: 1.5 3.5; stroke-linecap: round; }
+    </style>
+  </defs>
+  <rect width="1350" height="960" fill="#ffffff"/>
+
+  <text class="title" x="70" y="36">NEMU 模块总览（riscv32-nemu-interpreter）</text>
+  <text class="sub" x="70" y="58">按子系统划分源文件，只画子系统之间最主要的调用。每个函数的细节见文档中后面的各张调用图。</text>
+
+  <!-- ================= row 0 ================= -->
+  <rect class="dark" x="90" y="95" width="240" height="45" rx="9"/>
+  <text class="mono nh" x="210" y="114" text-anchor="middle" fill="#ffffff" style="fill:#ffffff">src/nemu-main.c</text>
+  <text class="mono nt" x="210" y="131" text-anchor="middle" style="fill:#cbd5e1">main()</text>
+
+  <rect class="dark" x="410" y="95" width="240" height="45" rx="9"/>
+  <text class="nh" x="530" y="114" text-anchor="middle" style="fill:#ffffff">用户 / 终端</text>
+  <text class="mono nt" x="530" y="131" text-anchor="middle" style="fill:#cbd5e1">help c q si info p w d x</text>
+
+  <!-- ================= Monitor ================= -->
+  <rect x="70" y="170" width="600" height="162" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+  <text class="cl" x="84" y="190" style="fill:#1e40af">Monitor  <tspan class="mono">src/monitor/</tspan></text>
+
+  <rect class="node" x="90" y="204" width="270" height="44" rx="8"/>
+  <text class="mono nh" x="225" y="222" text-anchor="middle">monitor.c</text>
+  <text class="mono nt" x="225" y="239" text-anchor="middle">init_monitor · parse_args · load_img</text>
+
+  <rect class="node" x="380" y="204" width="270" height="44" rx="8"/>
+  <text class="mono nh" x="515" y="222" text-anchor="middle">sdb/sdb.c</text>
+  <text class="mono nt" x="515" y="239" text-anchor="middle">sdb_mainloop · rl_gets · cmd_*</text>
+
+  <rect class="node" x="90" y="272" width="270" height="44" rx="8"/>
+  <text class="mono nh" x="225" y="290" text-anchor="middle">sdb/watchpoint.c</text>
+  <text class="mono nt" x="225" y="307" text-anchor="middle">new_wp · free_wp · get_head</text>
+
+  <rect class="node" x="380" y="272" width="270" height="44" rx="8"/>
+  <text class="mono nh" x="515" y="290" text-anchor="middle">sdb/expr.c</text>
+  <text class="mono nt" x="515" y="307" text-anchor="middle">expr · make_token · eval</text>
+
+  <!-- ================= Engine ================= -->
+  <rect x="700" y="170" width="330" height="162" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.3"/>
+  <text class="cl" x="714" y="190" style="fill:#334155">Engine  <tspan class="mono">src/engine/interpreter/</tspan></text>
+
+  <rect class="node" x="720" y="204" width="290" height="44" rx="8"/>
+  <text class="mono nh" x="865" y="222" text-anchor="middle">init.c</text>
+  <text class="mono nt" x="865" y="239" text-anchor="middle">engine_start → sdb_mainloop()</text>
+
+  <rect class="node" x="720" y="272" width="290" height="44" rx="8"/>
+  <text class="mono nh" x="865" y="290" text-anchor="middle">hostcall.c</text>
+  <text class="mono nt" x="865" y="307" text-anchor="middle">set_nemu_state · invalid_inst</text>
+
+  <!-- ================= CPU ================= -->
+  <rect x="70" y="372" width="960" height="90" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.3"/>
+  <text class="cl" x="84" y="392" style="fill:#9a3412">CPU  <tspan class="mono">src/cpu/</tspan></text>
+
+  <rect class="node" x="90" y="406" width="500" height="44" rx="8"/>
+  <text class="mono nh" x="340" y="424" text-anchor="middle">cpu-exec.c</text>
+  <text class="mono nt" x="340" y="441" text-anchor="middle">cpu_exec · execute · exec_once · trace_and_difftest · statistic</text>
+
+  <rect class="node" x="730" y="406" width="280" height="44" rx="8"/>
+  <text class="mono nh" x="870" y="424" text-anchor="middle">difftest/dut.c</text>
+  <text class="mono nt" x="870" y="441" text-anchor="middle">init_difftest · difftest_step</text>
+
+  <!-- ================= ISA ================= -->
+  <rect x="70" y="502" width="960" height="90" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.3"/>
+  <text class="cl" x="84" y="522" style="fill:#166534">ISA  <tspan class="mono">src/isa/riscv32/</tspan></text>
+
+  <rect class="node" x="90" y="536" width="240" height="44" rx="8"/>
+  <text class="mono nh" x="210" y="554" text-anchor="middle">inst.c</text>
+  <text class="mono nt" x="210" y="571" text-anchor="middle">isa_exec_once · decode_exec</text>
+
+  <rect class="node" x="345" y="536" width="230" height="44" rx="8"/>
+  <text class="mono nh" x="460" y="554" text-anchor="middle">reg.c</text>
+  <text class="mono nt" x="460" y="571" text-anchor="middle">isa_reg_display · isa_reg_str2val</text>
+
+  <rect class="node" x="590" y="536" width="130" height="44" rx="8"/>
+  <text class="mono nh" x="655" y="554" text-anchor="middle">init.c</text>
+  <text class="mono nt" x="655" y="571" text-anchor="middle">init_isa · restart</text>
+
+  <rect class="node" x="735" y="536" width="160" height="44" rx="8"/>
+  <text class="mono nh" x="815" y="554" text-anchor="middle">difftest/dut.c</text>
+  <text class="mono nt" x="815" y="571" text-anchor="middle">isa_difftest_checkregs</text>
+
+  <rect class="node" x="910" y="536" width="100" height="44" rx="8" stroke-dasharray="5 3"/>
+  <text class="mono nh" x="960" y="554" text-anchor="middle">system/</text>
+  <text class="nt" x="960" y="571" text-anchor="middle">PA3 / PA4</text>
+
+  <!-- ================= Memory ================= -->
+  <rect x="70" y="632" width="960" height="90" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.3"/>
+  <text class="cl" x="84" y="652" style="fill:#5b21b6">Memory  <tspan class="mono">src/memory/</tspan></text>
+
+  <rect class="node" x="90" y="666" width="310" height="44" rx="8"/>
+  <text class="mono nh" x="245" y="684" text-anchor="middle">vaddr.c</text>
+  <text class="mono nt" x="245" y="701" text-anchor="middle">vaddr_ifetch · vaddr_read · vaddr_write</text>
+
+  <rect class="node" x="470" y="666" width="540" height="44" rx="8"/>
+  <text class="mono nh" x="740" y="684" text-anchor="middle">paddr.c</text>
+  <text class="mono nt" x="740" y="701" text-anchor="middle">paddr_read · paddr_write · init_mem · pmem[] = [0x80000000, +128 MiB)</text>
+
+  <!-- ================= Device ================= -->
+  <rect x="70" y="762" width="960" height="174" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3" stroke-dasharray="7 4"/>
+  <text class="cl" x="84" y="782" style="fill:#115e59">Device  <tspan class="mono">src/device/</tspan>   （CONFIG_DEVICE=y 才编译，当前 .config 未开启）</text>
+
+  <rect class="node" x="90" y="796" width="240" height="44" rx="8"/>
+  <text class="mono nh" x="210" y="814" text-anchor="middle">device.c</text>
+  <text class="mono nt" x="210" y="831" text-anchor="middle">init_device · device_update</text>
+
+  <rect class="node" x="470" y="796" width="250" height="44" rx="8"/>
+  <text class="mono nh" x="595" y="814" text-anchor="middle">io/mmio.c</text>
+  <text class="mono nt" x="595" y="831" text-anchor="middle">mmio_read/write · add_mmio_map</text>
+
+  <rect class="node" x="760" y="796" width="250" height="44" rx="8"/>
+  <text class="mono nh" x="885" y="814" text-anchor="middle">io/map.c</text>
+  <text class="mono nt" x="885" y="831" text-anchor="middle">map_read/write · new_space</text>
+
+  <rect class="node" x="90" y="876" width="920" height="44" rx="8"/>
+  <text class="mono nh" x="550" y="894" text-anchor="middle">serial.c · timer.c · keyboard.c · vga.c · audio.c · disk.c · sdcard.c</text>
+  <text class="nt" x="550" y="911" text-anchor="middle">init_xxx() 申请寄存器空间并注册映射；xxx_io_handler() 是 map_read / map_write 调用的回调</text>
+
+  <!-- ================= side: external ================= -->
+  <rect x="1060" y="170" width="260" height="232" rx="10" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text class="cl" x="1074" y="190" style="fill:#475569">外部库 / 外部程序</text>
+  <rect class="node" x="1080" y="204" width="220" height="36" rx="7" stroke-dasharray="4 3"/>
+  <text class="nt" x="1190" y="227" text-anchor="middle"><tspan class="mono nh">libreadline</tspan>  sdb 命令行</text>
+  <rect class="node" x="1080" y="252" width="220" height="36" rx="7" stroke-dasharray="4 3"/>
+  <text class="nt" x="1190" y="275" text-anchor="middle"><tspan class="mono nh">LLVM MC</tspan>  ITRACE 反汇编</text>
+  <rect class="node" x="1080" y="300" width="220" height="36" rx="7" stroke-dasharray="4 3"/>
+  <text class="nt" x="1190" y="323" text-anchor="middle"><tspan class="mono nh">SDL2</tspan>  VGA 窗口、按键</text>
+  <rect class="node" x="1080" y="348" width="220" height="36" rx="7" stroke-dasharray="4 3"/>
+  <text class="nt" x="1190" y="371" text-anchor="middle"><tspan class="mono nh">REF .so</tspan>  DiffTest 参考实现</text>
+
+  <!-- ================= side: utils ================= -->
+  <rect x="1060" y="442" width="260" height="204" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+  <text class="cl" x="1074" y="462" style="fill:#475569">Utils  <tspan class="mono">src/utils/</tspan></text>
+  <rect class="node" x="1080" y="472" width="220" height="34" rx="7"/>
+  <text class="nt" x="1190" y="494" text-anchor="middle"><tspan class="mono nh">state.c</tspan>  nemu_state</text>
+  <rect class="node" x="1080" y="514" width="220" height="34" rx="7"/>
+  <text class="nt" x="1190" y="536" text-anchor="middle"><tspan class="mono nh">log.c</tspan>  init_log · log_enable</text>
+  <rect class="node" x="1080" y="556" width="220" height="34" rx="7"/>
+  <text class="nt" x="1190" y="578" text-anchor="middle"><tspan class="mono nh">timer.c</tspan>  get_time · init_rand</text>
+  <rect class="node" x="1080" y="598" width="220" height="34" rx="7"/>
+  <text class="nt" x="1190" y="620" text-anchor="middle"><tspan class="mono nh">disasm.cc</tspan>  disassemble</text>
+
+  <!-- ================= side: image ================= -->
+  <rect class="dark" x="1080" y="666" width="220" height="44" rx="9"/>
+  <text class="nh" x="1190" y="684" text-anchor="middle" style="fill:#ffffff">客户程序镜像 IMG</text>
+  <text class="nt" x="1190" y="701" text-anchor="middle" style="fill:#cbd5e1">load_img() 用 fread 读入 pmem</text>
+
+  <!-- ================= legend ================= -->
+  <rect x="1060" y="762" width="260" height="174" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text class="cl" x="1074" y="782" style="fill:#334155">图例</text>
+  <path class="w"  d="M1080,806 L1130,806"/><text class="lb" x="1140" y="810">直接调用</text>
+  <path class="wd" d="M1080,834 L1130,834"/><text class="lb" x="1140" y="838">CONFIG_* 打开时才有</text>
+  <path class="wp" d="M1080,862 L1130,862"/><text class="lb" x="1140" y="866">函数指针 / 回调</text>
+  <rect x="1080" y="880" width="50" height="22" rx="5" fill="#ffffff" stroke="#475569" stroke-dasharray="5 3"/>
+  <text class="lb" x="1140" y="896">当前阶段未使用 / 未编译</text>
+  <text class="lb" x="1080" y="924" style="fill:#64748b">① ② = main() 先后调用的两步</text>
+
+  <!-- ================= arrows ================= -->
+  <!-- ① main -> monitor.c -->
+  <path class="w" d="M250,140 L250,202"/>
+  <text class="lb" x="258" y="161">① init_monitor()</text>
+  <!-- ② main -> engine init.c -->
+  <path class="w" d="M330,108 L357,108 Q365,108 365,100 L365,86 Q365,78 373,78 L952,78 Q960,78 960,86 L960,202"/>
+  <text class="lb" x="800" y="72">② engine_start()</text>
+  <!-- user -> sdb -->
+  <path class="w" d="M530,140 L530,202"/>
+  <text class="lb" x="538" y="161">readline 读入命令</text>
+  <!-- engine init.c -> sdb.c -->
+  <path class="w" d="M720,226 L652,226"/>
+  <!-- sdb -> expr, sdb -> wp, wp -> expr -->
+  <path class="w" d="M515,248 L515,270"/>
+  <path class="w" d="M410,248 L332,270"/>
+  <path class="w" d="M360,294 L378,294"/>
+  <!-- sdb -> cpu_exec -->
+  <path class="w" d="M650,236 L658,236 Q662,236 662,244 L662,350 Q662,358 654,358 L578,358 Q570,358 570,366 L570,404"/>
+  <text class="lb" x="680" y="362">si / c → cpu_exec(n)</text>
+  <!-- cpu-exec -> dut (DIFFTEST) -->
+  <path class="wd" d="M590,428 L728,428"/>
+  <text class="lb" x="606" y="420">difftest_step()</text>
+  <!-- cpu-exec -> inst.c -->
+  <path class="w" d="M250,450 L250,534"/>
+  <text class="lb" x="258" y="482">isa_exec_once()</text>
+  <!-- dut -> isa_difftest_checkregs -->
+  <path class="wd" d="M815,450 L815,534"/>
+  <text class="lb" x="823" y="482">isa_difftest_checkregs()</text>
+  <!-- dut -> REF -->
+  <path class="wp" d="M1010,418 C1042,418 1046,366 1078,366"/>
+  <text class="lb" x="1014" y="440">dlsym</text>
+  <!-- inst.c -> vaddr -->
+  <path class="w" d="M250,580 L250,664"/>
+  <text class="lb" x="258" y="612">取指 · load · store</text>
+  <!-- vaddr -> paddr -->
+  <path class="w" d="M400,688 L468,688"/>
+  <!-- IMG -> pmem -->
+  <path class="w" d="M1080,688 L1012,688"/>
+  <!-- paddr -> mmio -->
+  <path class="wd" d="M595,710 L595,794"/>
+  <text class="lb" x="603" y="744">地址不在 pmem</text>
+  <!-- mmio -> map -->
+  <path class="w" d="M720,818 L758,818"/>
+  <!-- map -> devs callback / devs -> map register -->
+  <path class="wp" d="M800,840 L800,874"/>
+  <text class="lb" x="792" y="862" text-anchor="end">callback</text>
+  <path class="w" d="M990,876 L990,842"/>
+  <text class="lb" x="982" y="862" text-anchor="end">new_space · add_mmio_map</text>
+  <!-- device.c -> devs -->
+  <path class="w" d="M210,840 L210,874"/>
+  <text class="lb" x="218" y="862">init_xxx()</text>
+  <!-- cpu-exec -> device_update -->
+  <path class="wd" d="M90,440 L52,440 Q44,440 44,448 L44,810 Q44,818 52,818 L88,818"/>
+  <text class="lb" x="36" y="630" transform="rotate(-90 36 630)" text-anchor="middle">device_update()：每执行一条指令调用一次</text>
+</svg>

@@ -1,0 +1,70 @@
+// NEMU memory access path: vaddr_* -> paddr_* -> pmem or mmio -> map -> device callback.
+// Render with ../build.sh. rev 1, 2026-12-09.
+digraph G {
+  graph [fontname="Noto Sans CJK SC", fontsize=12, bgcolor="white", pad=0.3, nodesep=0.3, ranksep=0.38,
+         rankdir=TB, labelloc=t, labeljust=l,
+         label=<<B><FONT POINT-SIZE="18">访存路径：客户地址如何落到 pmem 或设备</FONT></B><BR/><FONT POINT-SIZE="11" COLOR="#4b5563">读和写走完全对称的两条路，这里合并画成一条（“读 / 写”）。紫色 = src/memory/，青色 = src/device/io/，红色 = 出错终止<BR/>虚线 = 只在 CONFIG_DEVICE 打开时存在；点线 = 函数指针回调；灰色虚框 = 只有 x86 才会用到</FONT><BR/> >];
+  node  [fontname="Noto Sans Mono CJK SC", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#475569", penwidth=1.1, margin="0.12,0.05", height=0.3];
+  edge  [fontname="Noto Sans CJK SC", fontsize=9.5, color="#334155", arrowsize=0.6, penwidth=1.0];
+
+  c_fetch [label=<inst_fetch<BR/><FONT POINT-SIZE="9">取指</FONT>>, fillcolor="#dcfce7", color="#16a34a"];
+  c_ls    [label=<decode_exec 的 Mr / Mw<BR/><FONT POINT-SIZE="9">lw lh lhu lbu · sw sh sb</FONT>>, fillcolor="#dcfce7", color="#16a34a"];
+  c_x     [label=<cmd_x<BR/><FONT POINT-SIZE="9">x N EXPR</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+  c_eval  [label=<eval 的 TK_DEREF<BR/><FONT POINT-SIZE="9">p *addr</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+
+  vaddr [label=<<B>vaddr_ifetch · vaddr_read · vaddr_write</B><BR/><FONT POINT-SIZE="9">memory/vaddr.c：现在 vaddr == paddr，原样转发（PA4 在这里加 isa_mmu_translate）</FONT>>, fillcolor="#ede9fe", color="#7c3aed"];
+  paddr [label=<<B>paddr_read / paddr_write</B><BR/><FONT POINT-SIZE="9">memory/paddr.c</FONT>>, fillcolor="#ede9fe", color="#7c3aed"];
+  in_pmem [label=<in_pmem(addr)<BR/><FONT POINT-SIZE="9">addr - 0x80000000 &lt; 0x08000000</FONT>>, shape=diamond, style="filled", fillcolor="#f5f3ff", color="#7c3aed", margin="0.02,0.02"];
+
+  // ---- pmem branch ----
+  pmem_rw [label=<<B>pmem_read / pmem_write</B>>, fillcolor="#ede9fe", color="#7c3aed"];
+  g2h [label=<guest_to_host(addr)<BR/><FONT POINT-SIZE="9">pmem + addr - CONFIG_MBASE</FONT>>, fillcolor="#ede9fe", color="#7c3aed"];
+  host_rw [label=<host_read / host_write<BR/><FONT POINT-SIZE="9">memory/host.h：按 len 读写 1 / 2 / 4 字节</FONT>>];
+  pmem [label=<<B>uint8_t pmem[CONFIG_MSIZE]</B><BR/><FONT POINT-SIZE="9">128 MiB 全局数组，PG_ALIGN</FONT>>, shape=cylinder, fillcolor="#f5f3ff", color="#7c3aed"];
+
+  // ---- error branch ----
+  oob [label=<<B>out_of_bound</B>(addr)<BR/><FONT POINT-SIZE="9">panic：address = … is out of bound of pmem</FONT>>, fillcolor="#fee2e2", color="#b91c1c"];
+
+  // ---- device branch ----
+  subgraph cluster_dev {
+    label=<<B>src/device/   （CONFIG_DEVICE=y）</B>>; style="rounded,filled,dashed"; fillcolor="#f0fdfa"; color="#0d9488"; fontcolor="#115e59";
+    mmio [label=<<B>mmio_read / mmio_write</B><BR/><FONT POINT-SIZE="9">io/mmio.c：map_xxx(addr, len, fetch_mmio_map(addr))</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    pio  [label=<pio_read / pio_write<BR/><FONT POINT-SIZE="9">io/port-io.c，只有 x86 的 in / out 会调用</FONT>>, style="rounded,dashed", color="#94a3b8", fontcolor="#64748b"];
+    fetch [label=<fetch_mmio_map(addr)<BR/><FONT POINT-SIZE="9">找不到设备返回 NULL</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    find  [label=<find_mapid_by_addr<BR/><FONT POINT-SIZE="9">device/map.h：对 maps[] 逐个 map_inside</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    maprw [label=<<B>map_read / map_write</B><BR/><FONT POINT-SIZE="9">io/map.c，offset = addr - map-&gt;low<BR/>读：callback → host_read(space+offset)<BR/>写：host_write(space+offset) → callback</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    check [label=<check_bound<BR/><FONT POINT-SIZE="9">map == NULL / 越界 → Assert，打印 pc</FONT>>, fillcolor="#fee2e2", color="#b91c1c"];
+    invoke [label=<invoke_callback<BR/><FONT POINT-SIZE="9">callback != NULL 才调用</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    host_rw2 [label=<host_read / host_write>];
+    cbs [shape=plain, style="", label=<
+      <TABLE BORDER="1" COLOR="#0d9488" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" STYLE="rounded" BGCOLOR="#ffffff">
+        <TR><TD COLSPAN="2" ALIGN="LEFT" BGCOLOR="#ccfbf1"><B>设备回调 io_callback_t(offset, len, is_write)</B></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT FACE="Noto Sans Mono CJK SC">serial_io_handler</FONT></TD><TD ALIGN="LEFT">写 offset 0 → serial_putc → 输出到 stderr</TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT FACE="Noto Sans Mono CJK SC">rtc_io_handler</FONT></TD><TD ALIGN="LEFT">读 offset 4 → get_time() 写入 space[0..1]</TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT FACE="Noto Sans Mono CJK SC">i8042_data_io_handler</FONT></TD><TD ALIGN="LEFT">读 → key_dequeue() 写入 space[0]</TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT FACE="Noto Sans Mono CJK SC">audio_io_handler</FONT></TD><TD ALIGN="LEFT">空函数，PA2 声卡部分待实现</TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT FACE="Noto Sans Mono CJK SC" COLOR="#64748b">sdcard_io_handler</FONT></TD><TD ALIGN="LEFT"><FONT COLOR="#64748b">PA 中不涉及</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT FACE="Noto Sans Mono CJK SC">NULL</FONT></TD><TD ALIGN="LEFT">vgactl、vmem、audio-sbuf：只是一块内存</TD></TR>
+      </TABLE>>];
+    space [label=<<B>space</B><BR/><FONT POINT-SIZE="9">new_space() 从 2 MiB 的 io_space 池按页分配</FONT>>, shape=cylinder, fillcolor="#ccfbf1", color="#0d9488"];
+  }
+  skip [label=<difftest_skip_ref<BR/><FONT POINT-SIZE="9">访问设备的这条指令不和 REF 比较</FONT>>, fillcolor="#fef9c3", color="#ca8a04", style="rounded,filled,dashed"];
+
+
+  c_fetch -> vaddr; c_ls -> vaddr; c_x -> vaddr; c_eval -> vaddr;
+  vaddr -> paddr -> in_pmem;
+  in_pmem -> pmem_rw [label=" 是（绝大多数）"];
+  pmem_rw -> g2h -> host_rw -> pmem;
+  in_pmem -> mmio [style=dashed, label=" 否，开了 DEVICE"];
+  in_pmem -> oob [color="#b91c1c", fontcolor="#b91c1c", label=" 否，没开 DEVICE"];
+
+  mmio -> fetch -> find;
+  pio -> find [style=dashed, color="#94a3b8"];
+  find -> skip [label=" 命中"];
+  mmio -> maprw;
+  maprw -> check;
+  maprw -> invoke;
+  maprw -> host_rw2 -> space;
+  invoke -> cbs [style=dotted];
+  cbs -> space [style=dotted, arrowhead=none, label=" 回调也读写 space", fontcolor="#0d9488", color="#0d9488", constraint=false];
+}

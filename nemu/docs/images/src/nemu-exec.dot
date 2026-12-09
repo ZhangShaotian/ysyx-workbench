@@ -1,0 +1,71 @@
+// NEMU instruction execution: cpu_exec -> execute -> exec_once -> isa_exec_once -> decode_exec, plus per-instruction hooks.
+// Render with ../build.sh. rev 1, 2026-12-09.
+digraph G {
+  graph [fontname="Noto Sans CJK SC", fontsize=12, bgcolor="white", pad=0.3, nodesep=0.25, ranksep=0.4,
+         rankdir=TB, labelloc=t, labeljust=l,
+         label=<<B><FONT POINT-SIZE="18">指令执行：cpu_exec(n) 一次执行 n 条指令</FONT></B><BR/><FONT POINT-SIZE="11" COLOR="#4b5563">橙色 = src/cpu/cpu-exec.c，绿色 = src/isa/riscv32/inst.c，紫色 = 访存，红色 = 改变 nemu_state 的出口。虚线 = 对应 CONFIG_* 打开时才执行</FONT><BR/> >];
+  node  [fontname="Noto Sans Mono CJK SC", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#475569", penwidth=1.1, margin="0.1,0.05", height=0.3];
+  edge  [fontname="Noto Sans CJK SC", fontsize=9.5, color="#334155", arrowsize=0.6, penwidth=1.0];
+
+  cmd_c  [label=<cmd_c  (c)<BR/><FONT POINT-SIZE="9">cpu_exec(-1)：n 是 uint64_t，即“一直运行”</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+  cmd_si [label=<cmd_si  (si N)<BR/><FONT POINT-SIZE="9">cpu_exec(N)</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+
+  cpu_exec [label=<<B>cpu_exec(n)</B><BR/><FONT POINT-SIZE="9">g_print_step = n &lt; 100<BR/>END/ABORT 时拒绝再运行<BR/>state = RUNNING；计时；结束后打印结果</FONT>>, fillcolor="#ffedd5", color="#ea580c"];
+  get_time [label=<get_time<BR/><FONT POINT-SIZE="9">utils/timer.c，统计 host 用时</FONT>>];
+  statistic [label=<statistic<BR/><FONT POINT-SIZE="9">host time / 指令数 / 频率</FONT>>, fillcolor="#ffedd5", color="#ea580c"];
+  execute [label=<<B>execute(n)</B><BR/><FONT POINT-SIZE="9">for n 次：exec_once → g_nr_guest_inst++<BR/>→ trace_and_difftest → state 不是 RUNNING 就 break<BR/>→ device_update</FONT>>, fillcolor="#ffedd5", color="#ea580c"];
+
+  exec_once [label=<<B>exec_once(s, pc)</B><BR/><FONT POINT-SIZE="9">s-&gt;pc = s-&gt;snpc = pc<BR/>执行后 cpu.pc = s-&gt;dnpc<BR/>ITRACE：拼出 s-&gt;logbuf</FONT>>, fillcolor="#ffedd5", color="#ea580c"];
+  trace [label=<<B>trace_and_difftest(s, dnpc)</B><BR/><FONT POINT-SIZE="9">① ITRACE_COND → log_write(logbuf)<BR/>② g_print_step → puts(logbuf)<BR/>③ DIFFTEST → difftest_step<BR/>④ WATCHPOINT → 逐个重新求值</FONT>>, fillcolor="#ffedd5", color="#ea580c"];
+  device_update [label=<device_update<BR/><FONT POINT-SIZE="9">device/device.c，最多 60 次/秒</FONT>>, fillcolor="#ccfbf1", color="#0d9488", style="rounded,filled,dashed"];
+
+  disassemble [label=<disassemble<BR/><FONT POINT-SIZE="9">utils/disasm.cc (LLVM)</FONT>>, style="rounded,filled,dashed"];
+  isa_exec_once [label=<<B>isa_exec_once(s)</B><BR/><FONT POINT-SIZE="9">s-&gt;isa.inst.val = inst_fetch(&amp;s-&gt;snpc, 4)</FONT>>, fillcolor="#dcfce7", color="#16a34a"];
+  inst_fetch [label=<inst_fetch(&amp;pc, len)<BR/><FONT POINT-SIZE="9">include/cpu/ifetch.h：取指并 pc += len</FONT>>];
+  vaddr_ifetch [label="vaddr_ifetch", fillcolor="#ede9fe", color="#7c3aed"];
+  decode_exec [label=<<B>decode_exec(s)</B><BR/><FONT POINT-SIZE="9">s-&gt;dnpc = s-&gt;snpc<BR/>INSTPAT 逐条匹配 → 执行语义<BR/>最后 R(0) = 0</FONT>>, fillcolor="#dcfce7", color="#16a34a"];
+  pattern_decode [label=<pattern_decode<BR/><FONT POINT-SIZE="9">cpu/decode.h：把 "??? 0101 …" 编译成<BR/>key / mask / shift（always_inline，-O2 下常量折叠）</FONT>>];
+  decode_operand [label=<decode_operand<BR/><FONT POINT-SIZE="9">取 rs1 / rs2 / rd，按 TYPE_I/U/S/J/R/B 拼立即数</FONT>>, fillcolor="#dcfce7", color="#16a34a"];
+  gpr [label=<R(i) = gpr(i)<BR/><FONT POINT-SIZE="9">cpu.gpr[check_reg_idx(i)]</FONT>>];
+  vaddr_read [label=<Mr = vaddr_read<BR/><FONT POINT-SIZE="9">lw lh lhu lbu</FONT>>, fillcolor="#ede9fe", color="#7c3aed"];
+  vaddr_write [label=<Mw = vaddr_write<BR/><FONT POINT-SIZE="9">sw sh sb</FONT>>, fillcolor="#ede9fe", color="#7c3aed"];
+  set_nemu_state [label=<<B>set_nemu_state</B>(END, pc, a0)<BR/><FONT POINT-SIZE="9">ebreak = NEMUTRAP：HIT GOOD / BAD TRAP</FONT>>, fillcolor="#fee2e2", color="#b91c1c"];
+  invalid_inst [label=<<B>invalid_inst</B>(pc)<BR/><FONT POINT-SIZE="9">INV：打印 8 字节和提示，state = ABORT</FONT>>, fillcolor="#fee2e2", color="#b91c1c"];
+  skip_ref [label=<difftest_skip_ref<BR/><FONT POINT-SIZE="9">DIFFTEST 时让 REF 跳过这条</FONT>>, fillcolor="#fef9c3", color="#ca8a04", style="rounded,filled,dashed"];
+
+  log_write [label=<log_write → log_enable<BR/><FONT POINT-SIZE="9">只在 TRACE_START ≤ 指令数 ≤ TRACE_END 时写</FONT>>, style="rounded,filled,dashed"];
+  difftest_step [label=<difftest_step(pc, dnpc)<BR/><FONT POINT-SIZE="9">cpu/difftest/dut.c</FONT>>, fillcolor="#fef9c3", color="#ca8a04", style="rounded,filled,dashed"];
+  wp_check [label=<get_head → expr(wp-&gt;expr)<BR/><FONT POINT-SIZE="9">值变化：打印新旧值，state = STOP</FONT>>, fillcolor="#dbeafe", color="#2563eb", style="rounded,filled,dashed"];
+
+  cmd_c -> cpu_exec; cmd_si -> cpu_exec;
+  cpu_exec -> get_time [label=" 前后各一次"];
+  cpu_exec -> execute;
+  cpu_exec -> statistic [label=" END / ABORT / QUIT"];
+
+  execute -> exec_once [label=" 1"];
+  execute -> trace [label=" 2"];
+  execute -> device_update [label=" 3", style=dashed];
+
+  exec_once -> isa_exec_once;
+  exec_once -> disassemble [style=dashed, label=" ITRACE"];
+  isa_exec_once -> inst_fetch -> vaddr_ifetch;
+  isa_exec_once -> decode_exec;
+  decode_exec -> pattern_decode [label=" INSTPAT 宏"];
+  decode_exec -> decode_operand [label=" INSTPAT_MATCH 宏"];
+  decode_operand -> gpr;
+  decode_exec -> gpr [label=" 写回 rd"];
+  decode_exec -> vaddr_read;
+  decode_exec -> vaddr_write;
+  decode_exec -> set_nemu_state [color="#b91c1c", label=" ebreak"];
+  decode_exec -> invalid_inst [color="#b91c1c", label=" 没匹配上 (inv)"];
+  invalid_inst -> inst_fetch [label=" 再取 2 个字打印"];
+  invalid_inst -> set_nemu_state [color="#b91c1c", label=" ABORT"];
+  set_nemu_state -> skip_ref [style=dashed];
+
+  trace -> log_write [style=dashed];
+  trace -> difftest_step [style=dashed];
+  trace -> wp_check [style=dashed];
+
+  { rank=same; cmd_c; cmd_si; }
+  { rank=same; get_time; execute; statistic; }
+}

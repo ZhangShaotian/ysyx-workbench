@@ -1,0 +1,111 @@
+// NEMU devices: init_device (registration), device_update (polling), io callbacks and the alarm signal.
+// Render with ../build.sh. rev 1, 2026-12-09.
+digraph G {
+  graph [fontname="Noto Sans CJK SC", fontsize=12, bgcolor="white", pad=0.3, nodesep=0.2, ranksep=0.45,
+         rankdir=TB, labelloc=t, labeljust=l,
+         label=<<B><FONT POINT-SIZE="18">设备：注册、轮询更新、访问回调</FONT></B><BR/><FONT POINT-SIZE="11" COLOR="#4b5563">src/device/，整个目录只在 CONFIG_DEVICE=y 时编译。点线 = 函数指针（回调、信号处理函数）；灰色 = SDL2 / libc；虚框 = 空函数或 PA 后期才用</FONT><BR/> >];
+  node  [fontname="Noto Sans Mono CJK SC", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#475569", penwidth=1.1, margin="0.1,0.05", height=0.3];
+  edge  [fontname="Noto Sans CJK SC", fontsize=9.5, color="#334155", arrowsize=0.6, penwidth=1.0];
+
+  // ===== A. init =====
+  subgraph cluster_init {
+    label=<<B>A  初始化：init_monitor → init_device（只执行一次）</B>>; style="rounded,filled"; fillcolor="#f0fdfa"; color="#0d9488"; fontcolor="#115e59";
+    init_device [label=<<B>init_device</B><BR/><FONT POINT-SIZE="9">device.c</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    init_map [label=<init_map<BR/><FONT POINT-SIZE="9">malloc 2 MiB io_space</FONT>>];
+    init_serial [label=<init_serial<BR/><FONT POINT-SIZE="9">8 B @ 0xa00003f8</FONT>>];
+    init_timer [label=<init_timer<BR/><FONT POINT-SIZE="9">8 B @ 0xa0000048</FONT>>];
+    init_vga [label=<init_vga<BR/><FONT POINT-SIZE="9">vgactl 8 B @ 0xa0000100<BR/>vmem @ 0xa1000000</FONT>>];
+    init_i8042 [label=<init_i8042<BR/><FONT POINT-SIZE="9">4 B @ 0xa0000060</FONT>>];
+    init_audio [label=<init_audio<BR/><FONT POINT-SIZE="9">ctl @ 0xa0000200<BR/>sbuf @ 0xa1200000</FONT>>];
+    init_disk [label=<init_disk<BR/><FONT POINT-SIZE="9">空函数</FONT>>, style="rounded,dashed"];
+    init_sdcard [label=<init_sdcard<BR/><FONT POINT-SIZE="9">@ 0xa3000000，PA 不涉及</FONT>>, style="rounded,dashed"];
+    init_alarm [label=<init_alarm<BR/><FONT POINT-SIZE="9">sigaction + setitimer 60 Hz</FONT>>];
+
+    new_space [label=<<B>new_space</B>(size)<BR/><FONT POINT-SIZE="9">io/map.c：按页向上取整</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    add_mmio_map [label=<<B>add_mmio_map</B>(name, addr, space, len, cb)<BR/><FONT POINT-SIZE="9">io/mmio.c：检查与 pmem / 已有设备不重叠，写入 maps[]</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    report_overlap [label=<report_mmio_overlap<BR/><FONT POINT-SIZE="9">panic</FONT>>, fillcolor="#fee2e2", color="#b91c1c"];
+    init_screen [label=<init_screen<BR/><FONT POINT-SIZE="9">SDL_Init / CreateWindowAndRenderer / CreateTexture</FONT>>];
+    init_keymap [label=<init_keymap<BR/><FONT POINT-SIZE="9">SDL scancode → NEMU_KEY_*</FONT>>];
+    add_alarm_handle [label=<add_alarm_handle(timer_intr)<BR/><FONT POINT-SIZE="9">alarm.c：最多 8 个</FONT>>];
+  }
+
+  // ===== B. polling =====
+  subgraph cluster_poll {
+    label=<<B>B  轮询：每条指令后 execute → device_update</B>>; style="rounded,filled"; fillcolor="#fff7ed"; color="#ea580c"; fontcolor="#9a3412";
+    execute [label=<execute<BR/><FONT POINT-SIZE="9">cpu/cpu-exec.c</FONT>>, fillcolor="#ffedd5", color="#ea580c"];
+    device_update [label=<<B>device_update</B><BR/><FONT POINT-SIZE="9">距上次 &lt; 1/60 s 直接返回</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    get_time [label="get_time"];
+    vga_update_screen [label=<vga_update_screen<BR/><FONT POINT-SIZE="9">TODO：sync 寄存器非 0 时刷新并清零</FONT>>, style="rounded,filled,dashed", fillcolor="#fef9c3", color="#ca8a04"];
+    update_screen [label=<update_screen<BR/><FONT POINT-SIZE="9">SDL_UpdateTexture(vmem) … RenderPresent</FONT>>];
+    poll [label="SDL_PollEvent", style="rounded,dashed", color="#94a3b8", fontcolor="#64748b"];
+    quit [label=<SDL_QUIT<BR/><FONT POINT-SIZE="9">nemu_state.state = NEMU_QUIT</FONT>>, fillcolor="#fee2e2", color="#b91c1c"];
+    send_key [label=<send_key(scancode, down)<BR/><FONT POINT-SIZE="9">只在 RUNNING 时入队</FONT>>];
+    key_enqueue [label=<key_enqueue<BR/><FONT POINT-SIZE="9">key_queue[1024] 环形队列</FONT>>];
+    sdb_mainloop [label=<sdb_mainloop<BR/><FONT POINT-SIZE="9">每读到一条命令</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+    sdl_clear [label=<sdl_clear_event_queue<BR/><FONT POINT-SIZE="9">丢掉积压的事件</FONT>>];
+  }
+
+  // ===== C. callbacks =====
+  subgraph cluster_cb {
+    label=<<B>C  访问回调：客户程序 load / store 设备地址 → map_read / map_write → invoke_callback</B>>; style="rounded,filled"; fillcolor="#f5f3ff"; color="#7c3aed"; fontcolor="#5b21b6";
+    invoke_callback [label=<invoke_callback<BR/><FONT POINT-SIZE="9">io/map.c</FONT>>, fillcolor="#ccfbf1", color="#0d9488"];
+    serial_io_handler [label=<serial_io_handler<BR/><FONT POINT-SIZE="9">只支持写 offset 0</FONT>>];
+    serial_putc [label=<serial_putc<BR/><FONT POINT-SIZE="9">putc(ch, stderr)</FONT>>];
+    rtc_io_handler [label=<rtc_io_handler<BR/><FONT POINT-SIZE="9">读 offset 4 时更新 64 位 us</FONT>>];
+    get_time2 [label="get_time"];
+    i8042_handler [label=<i8042_data_io_handler<BR/><FONT POINT-SIZE="9">只支持读 offset 0</FONT>>];
+    key_dequeue [label=<key_dequeue<BR/><FONT POINT-SIZE="9">空队列返回 NEMU_KEY_NONE</FONT>>];
+    audio_io_handler [label=<audio_io_handler<BR/><FONT POINT-SIZE="9">空函数</FONT>>, style="rounded,dashed"];
+    sdcard_io_handler [label=<sdcard_io_handler<BR/><FONT POINT-SIZE="9">sdcard_handle_cmd · prepare_rw</FONT>>, style="rounded,dashed"];
+  }
+
+  // ===== D. alarm =====
+  subgraph cluster_alarm {
+    label=<<B>D  定时器信号（PA4 时钟中断才用）</B>>; style="rounded,dashed"; color="#94a3b8"; fontcolor="#475569";
+    sigvtalrm [label=<SIGVTALRM<BR/><FONT POINT-SIZE="9">内核每 1/60 s 发一次</FONT>>, shape=box, style="rounded,dashed", color="#94a3b8", fontcolor="#64748b"];
+    alarm_sig_handler [label=<alarm_sig_handler<BR/><FONT POINT-SIZE="9">依次调用 handler[]</FONT>>];
+    timer_intr [label=<timer_intr<BR/><FONT POINT-SIZE="9">RUNNING 时才触发</FONT>>];
+    dev_raise_intr [label=<dev_raise_intr<BR/><FONT POINT-SIZE="9">intr.c：空函数</FONT>>, style="rounded,dashed"];
+  }
+
+  init_device -> init_map;
+  init_device -> init_serial; init_device -> init_timer; init_device -> init_vga; init_device -> init_i8042;
+  init_device -> init_audio; init_device -> init_disk; init_device -> init_sdcard; init_device -> init_alarm;
+  init_serial -> new_space; init_timer -> new_space; init_vga -> new_space; init_i8042 -> new_space; init_audio -> new_space; init_sdcard -> new_space;
+  init_serial -> add_mmio_map; init_timer -> add_mmio_map; init_vga -> add_mmio_map; init_i8042 -> add_mmio_map; init_audio -> add_mmio_map; init_sdcard -> add_mmio_map;
+  add_mmio_map -> report_overlap [color="#b91c1c"];
+  init_vga -> init_screen;
+  init_i8042 -> init_keymap;
+  init_timer -> add_alarm_handle;
+
+  execute -> device_update;
+  device_update -> get_time;
+  device_update -> vga_update_screen;
+  vga_update_screen -> update_screen [style=dashed, label=" 待实现"];
+  device_update -> poll;
+  poll -> quit [label=" 点窗口 X"];
+  poll -> send_key [label=" KEYDOWN / KEYUP"];
+  send_key -> key_enqueue;
+  sdb_mainloop -> sdl_clear;
+
+  invoke_callback -> serial_io_handler [style=dotted];
+  invoke_callback -> rtc_io_handler [style=dotted];
+  invoke_callback -> i8042_handler [style=dotted];
+  invoke_callback -> audio_io_handler [style=dotted];
+  invoke_callback -> sdcard_io_handler [style=dotted];
+  serial_io_handler -> serial_putc;
+  rtc_io_handler -> get_time2;
+  i8042_handler -> key_dequeue;
+  key_enqueue -> key_dequeue [style=dashed, color="#0d9488", fontcolor="#0d9488", label=" 同一个 key_queue", constraint=false];
+
+  sigvtalrm -> alarm_sig_handler [style=dotted];
+  alarm_sig_handler -> timer_intr [style=dotted, label=" handler[i]()"];
+  timer_intr -> dev_raise_intr;
+  add_alarm_handle -> alarm_sig_handler [style=dotted, color="#94a3b8", arrowhead=none, constraint=false];
+
+  // layout: A (with D beside it) on top, then B, then C
+  report_overlap -> execute [style=invis];
+  report_overlap -> sdb_mainloop [style=invis];
+  key_enqueue -> invoke_callback [style=invis];
+  update_screen -> invoke_callback [style=invis];
+}

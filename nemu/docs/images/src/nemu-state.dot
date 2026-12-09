@@ -1,0 +1,28 @@
+// nemu_state.state transitions (src/utils/state.c, include/utils.h).
+// Render with ../build.sh. rev 1, 2026-12-09.
+digraph G {
+  graph [fontname="Noto Sans CJK SC", fontsize=12, bgcolor="white", pad=0.3, nodesep=0.5, ranksep=0.55,
+         rankdir=LR, labelloc=t, labeljust=l,
+         label=<<B><FONT POINT-SIZE="18">nemu_state.state 状态机</FONT></B><BR/><FONT POINT-SIZE="11" COLOR="#4b5563">每条边写的是“哪个函数改了状态”。最后 main() 返回 is_exit_status_bad()：END 且 halt_ret == 0，或 QUIT，才算正常退出（返回 0）</FONT><BR/> >];
+  node  [fontname="Noto Sans Mono CJK SC", fontsize=11, shape=box, style="rounded,filled", penwidth=1.3, margin="0.16,0.08"];
+  edge  [fontname="Noto Sans CJK SC", fontsize=9.5, color="#334155", arrowsize=0.65, penwidth=1.1];
+
+  start [shape=point, width=0.12, color="#0f172a"];
+  STOP    [label=<<B>NEMU_STOP</B><BR/><FONT POINT-SIZE="9">初始值；暂停，等 sdb 命令</FONT>>, fillcolor="#e2e8f0", color="#475569"];
+  RUNNING [label=<<B>NEMU_RUNNING</B><BR/><FONT POINT-SIZE="9">execute() 循环中</FONT>>, fillcolor="#dcfce7", color="#16a34a"];
+  END     [label=<<B>NEMU_END</B><BR/><FONT POINT-SIZE="9">halt_ret = a0<BR/>0 → HIT GOOD TRAP，否则 BAD</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+  ABORT   [label=<<B>NEMU_ABORT</B><BR/><FONT POINT-SIZE="9">出错：非法指令 / DiffTest 不一致</FONT>>, fillcolor="#fee2e2", color="#b91c1c"];
+  QUIT    [label=<<B>NEMU_QUIT</B><BR/><FONT POINT-SIZE="9">用户主动退出</FONT>>, fillcolor="#f1f5f9", color="#64748b"];
+  exit    [label=<main 返回<BR/>is_exit_status_bad()>, shape=box, style="rounded,dashed", color="#64748b"];
+
+  start -> STOP [label=" state.c 静态初始化"];
+  STOP -> RUNNING [label=" cpu_exec() 开头"];
+  RUNNING -> STOP [label=" cpu_exec() 结尾：n 条执行完\l trace_and_difftest()：监视点的值变了\l"];
+  RUNNING -> END [label=" decode_exec：ebreak\l → NEMUTRAP → set_nemu_state\l"];
+  RUNNING -> ABORT [label=" invalid_inst()\l checkregs()：寄存器不一致\l", color="#b91c1c", fontcolor="#b91c1c"];
+  RUNNING -> QUIT [label=" device_update()：点了窗口 X"];
+  STOP -> QUIT [label=" cmd_q()"];
+  END -> END [label=" 再 c / si：cpu_exec 拒绝运行"];
+  ABORT -> ABORT [label=" 同左"];
+  END -> exit [style=dashed]; ABORT -> exit [style=dashed]; QUIT -> exit [style=dashed];
+}

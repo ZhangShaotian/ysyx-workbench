@@ -1,0 +1,83 @@
+// NEMU simple debugger (sdb): command dispatch, expression evaluation and watchpoints.
+// Render with ../build.sh. rev 1, 2026-12-09.
+digraph G {
+  graph [fontname="Noto Sans CJK SC", fontsize=12, bgcolor="white", pad=0.3, nodesep=0.22, ranksep=0.42,
+         rankdir=TB, labelloc=t, labeljust=l,
+         label=<<B><FONT POINT-SIZE="18">简易调试器 sdb：命令分发、表达式求值、监视点</FONT></B><BR/><FONT POINT-SIZE="11" COLOR="#4b5563">src/monitor/sdb/。点线 = 通过 cmd_table[i].handler 函数指针调用；虚线 = 对应 CONFIG_* 打开时才执行；灰色 = 外部库</FONT><BR/> >];
+  node  [fontname="Noto Sans Mono CJK SC", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#475569", penwidth=1.1, margin="0.1,0.05", height=0.3];
+  edge  [fontname="Noto Sans CJK SC", fontsize=9.5, color="#334155", arrowsize=0.6, penwidth=1.0];
+
+  engine_start [label="engine_start", fillcolor="#e2e8f0", color="#64748b"];
+  sdb_mainloop [label=<<B>sdb_mainloop</B><BR/><FONT POINT-SIZE="9">batch：cmd_c(NULL) 后返回<BR/>否则：读一行 → strtok 取命令 → 查 cmd_table<BR/>handler 返回 &lt; 0 就退出循环</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+  rl_gets [label=<rl_gets<BR/><FONT POINT-SIZE="9">readline("(nemu) ") + add_history</FONT>>];
+  readline [label="readline / add_history", style="rounded,dashed", color="#94a3b8", fontcolor="#64748b"];
+  sdl_clear [label=<sdl_clear_event_queue<BR/><FONT POINT-SIZE="9">device.c：丢掉等待输入期间的 SDL 事件</FONT>>, fillcolor="#ccfbf1", color="#0d9488", style="rounded,filled,dashed"];
+
+  subgraph cluster_cmd {
+    label=<<B>cmd_table[]  （sdb.c）</B>>; style="rounded,filled"; fillcolor="#eff6ff"; color="#2563eb"; fontcolor="#1e40af";
+    cmd_help  [label=<cmd_help<BR/><FONT POINT-SIZE="9">help [cmd]</FONT>>];
+    cmd_c     [label=<cmd_c<BR/><FONT POINT-SIZE="9">c</FONT>>];
+    cmd_q     [label=<cmd_q<BR/><FONT POINT-SIZE="9">q：state = QUIT，返回 -1</FONT>>];
+    cmd_si    [label=<cmd_si<BR/><FONT POINT-SIZE="9">si [N]：strtol 校验</FONT>>];
+    cmd_info  [label=<cmd_info<BR/><FONT POINT-SIZE="9">info r / info w</FONT>>];
+    cmd_expr  [label=<cmd_expr<BR/><FONT POINT-SIZE="9">p EXPR</FONT>>];
+    cmd_watch [label=<cmd_watch<BR/><FONT POINT-SIZE="9">w EXPR</FONT>>];
+    cmd_delete[label=<cmd_delete<BR/><FONT POINT-SIZE="9">d N</FONT>>];
+    cmd_x     [label=<cmd_x<BR/><FONT POINT-SIZE="9">x N EXPR</FONT>>];
+  }
+
+  cpu_exec [label=<cpu_exec(n)<BR/><FONT POINT-SIZE="9">cpu/cpu-exec.c</FONT>>, fillcolor="#ffedd5", color="#ea580c"];
+  isa_reg_display [label=<isa_reg_display<BR/><FONT POINT-SIZE="9">isa/riscv32/reg.c</FONT>>, fillcolor="#dcfce7", color="#16a34a"];
+  vaddr_read [label="vaddr_read", fillcolor="#ede9fe", color="#7c3aed"];
+
+  subgraph cluster_wp {
+    label=<<B>watchpoint.c：wp_pool[32]，head / free_ 两条链表</B>>; style="rounded,filled"; fillcolor="#f8fafc"; color="#3b82f6"; fontcolor="#1e40af";
+    init_wp_pool [label=<init_wp_pool<BR/><FONT POINT-SIZE="9">init_sdb 时调用</FONT>>];
+    new_wp  [label=<new_wp(expr)<BR/><FONT POINT-SIZE="9">从 free_ 取一个插到 head；strdup；记录初值</FONT>>];
+    free_wp [label=<free_wp(NO)<BR/><FONT POINT-SIZE="9">从 head 摘下放回 free_</FONT>>];
+    get_head [label=<get_head<BR/><FONT POINT-SIZE="9">返回 head</FONT>>];
+  }
+
+  subgraph cluster_expr {
+    label=<<B>expr.c：词法分析 + 递归求值</B>>; style="rounded,filled"; fillcolor="#f8fafc"; color="#3b82f6"; fontcolor="#1e40af";
+    init_regex [label=<init_regex<BR/><FONT POINT-SIZE="9">regcomp 编译 rules[] → re[]</FONT>>];
+    expr [label=<<B>expr(e, &amp;success)</B><BR/><FONT POINT-SIZE="9">is_hex = false；eval(0, nr_token-1)</FONT>>];
+    make_token [label=<make_token(e)<BR/><FONT POINT-SIZE="9">regexec 逐条匹配 → tokens[]<BR/>按前一个 token 区分 - / TK_NEG、* / TK_DEREF</FONT>>];
+    eval [label=<<B>eval(p, q)</B><BR/><FONT POINT-SIZE="9">p == q：数字 / 十六进制 / 寄存器<BR/>括号包裹：eval(p+1, q-1)<BR/>否则：按主运算符拆成左右两半</FONT>>];
+    check_parentheses [label=<check_parentheses<BR/><FONT POINT-SIZE="9">首尾是不是一对匹配的括号</FONT>>];
+    find_main_operator [label=<find_main_operator<BR/><FONT POINT-SIZE="9">括号外、优先级最低、最靠右的运算符</FONT>>];
+    get_operator_priority [label=<get_operator_priority<BR/><FONT POINT-SIZE="9">&amp;&amp; &lt; == != &lt; + - &lt; * / &lt; 单目</FONT>>];
+    get_token_type_name [label=<get_token_type_name<BR/><FONT POINT-SIZE="9">调试打印用</FONT>>];
+  }
+  isa_reg_str2val [label=<isa_reg_str2val<BR/><FONT POINT-SIZE="9">"$a0" / "pc" → 值</FONT>>, fillcolor="#dcfce7", color="#16a34a"];
+  test_expr [label=<test_expr(file)<BR/><FONT POINT-SIZE="9">test-expr.c；main 中调用已注释掉</FONT>>, style="rounded,dashed", color="#94a3b8", fontcolor="#64748b"];
+  trace [label=<trace_and_difftest<BR/><FONT POINT-SIZE="9">每条指令后检查监视点</FONT>>, fillcolor="#ffedd5", color="#ea580c", style="rounded,filled,dashed"];
+  init_sdb [label=<init_sdb<BR/><FONT POINT-SIZE="9">init_monitor 时调用</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+
+  engine_start -> sdb_mainloop;
+  sdb_mainloop -> rl_gets -> readline;
+  sdb_mainloop -> sdl_clear [style=dashed, label=" CONFIG_DEVICE"];
+  sdb_mainloop -> cmd_c [style=dotted, label=" batch 模式直接调用"];
+  sdb_mainloop -> cmd_help [style=dotted]; sdb_mainloop -> cmd_q [style=dotted]; sdb_mainloop -> cmd_si [style=dotted];
+  sdb_mainloop -> cmd_info [style=dotted]; sdb_mainloop -> cmd_expr [style=dotted]; sdb_mainloop -> cmd_watch [style=dotted];
+  sdb_mainloop -> cmd_delete [style=dotted]; sdb_mainloop -> cmd_x [style=dotted];
+
+  cmd_c -> cpu_exec [label=" -1"]; cmd_si -> cpu_exec [label=" N"];
+  cmd_info -> isa_reg_display [label=" r"];
+  cmd_info -> get_head [label=" w"];
+  cmd_expr -> expr;
+  cmd_watch -> new_wp -> expr;
+  cmd_delete -> free_wp;
+  cmd_x -> expr; cmd_x -> vaddr_read [label=" N 次"];
+
+  expr -> make_token; expr -> eval;
+  eval -> eval [label=" 递归"];
+  eval -> check_parentheses; eval -> find_main_operator;
+  find_main_operator -> get_operator_priority; find_main_operator -> get_token_type_name;
+  eval -> isa_reg_str2val [label=" TK_REG"];
+  eval -> vaddr_read [label=" TK_DEREF"];
+  test_expr -> expr [style=dashed, color="#94a3b8"];
+  trace -> get_head [style=dashed]; trace -> expr [style=dashed];
+  init_sdb -> init_regex; init_sdb -> init_wp_pool;
+  init_regex -> make_token [style=dotted, label=" re[]", arrowhead=none, color="#94a3b8"];
+}

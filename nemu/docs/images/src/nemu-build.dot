@@ -1,0 +1,46 @@
+// NEMU build flow: menuconfig -> .config -> autoconf.h / auto.conf -> filelist.mk -> binary -> make run.
+// Render with ../build.sh. rev 1, 2026-12-09.
+digraph G {
+  graph [fontname="Noto Sans CJK SC", fontsize=12, bgcolor="white", pad=0.3, nodesep=0.3, ranksep=0.42,
+         rankdir=TB, newrank=true, labelloc=t, labeljust=l,
+         label=<<B><FONT POINT-SIZE="18">NEMU 构建流程</FONT></B><BR/><FONT POINT-SIZE="11" COLOR="#4b5563">从 make menuconfig 到 build/riscv32-nemu-interpreter，再到 make run</FONT><BR/> >];
+  node  [fontname="Noto Sans Mono CJK SC", fontsize=11, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#475569", penwidth=1.2, margin="0.14,0.07"];
+  edge  [fontname="Noto Sans CJK SC", fontsize=10, color="#334155", arrowsize=0.7, penwidth=1.1];
+
+  menuconfig [label=<<B>make menuconfig</B><BR/><FONT POINT-SIZE="10">tools/kconfig 读取 Kconfig 树<BR/>(根 Kconfig + src/*/Kconfig)</FONT>>, fillcolor="#0f172a", fontcolor="white", color="#0f172a"];
+  dotconfig  [label=<<B>nemu/.config</B><BR/><FONT POINT-SIZE="10">CONFIG_ISA="riscv32"、CONFIG_ITRACE=y …</FONT>>];
+
+  subgraph cluster_gen {
+    label=<<B>make 时由 scripts/config.mk 自动生成</B>>; style="rounded,filled"; fillcolor="#f8fafc"; color="#94a3b8"; fontcolor="#334155";
+    autoconf [label=<<B>include/generated/autoconf.h</B><BR/><FONT POINT-SIZE="10">#define CONFIG_ITRACE 1<BR/>给 C 代码用：IFDEF / MUXDEF</FONT>>, fillcolor="#ffedd5", color="#ea580c"];
+    autoconf_mk [label=<<B>include/config/auto.conf</B><BR/><FONT POINT-SIZE="10">CONFIG_ITRACE=y<BR/>给 Makefile 用：SRCS-$(CONFIG_X)</FONT>>, fillcolor="#dbeafe", color="#2563eb"];
+  }
+
+  makefile [label=<<B>nemu/Makefile</B><BR/><FONT POINT-SIZE="10">NAME = $(GUEST_ISA)-nemu-$(ENGINE)<BR/>include 所有 src/**/filelist.mk</FONT>>];
+
+  subgraph cluster_fl {
+    label=<<B>filelist.mk：按配置挑选源文件</B>>; style="rounded,filled"; fillcolor="#f0fdf4"; color="#16a34a"; fontcolor="#166534";
+    fl_src    [label=<src/filelist.mk<BR/><FONT POINT-SIZE="10">cpu monitor utils memory；-lreadline -ldl</FONT>>];
+    fl_isa    [label=<src/isa/filelist.mk<BR/><FONT POINT-SIZE="10">只编译 src/isa/$(GUEST_ISA)</FONT>>];
+    fl_engine [label=<src/engine/filelist.mk<BR/><FONT POINT-SIZE="10">只编译 src/engine/$(ENGINE)</FONT>>];
+    fl_dev    [label=<src/device/filelist.mk<BR/><FONT POINT-SIZE="10">CONFIG_DEVICE 才编译；-lSDL2</FONT>>];
+    fl_utils  [label=<src/utils/filelist.mk<BR/><FONT POINT-SIZE="10">ITRACE 时编译 disasm.cc；LLVM</FONT>>];
+  }
+
+  buildmk [label=<<B>scripts/build.mk</B><BR/><FONT POINT-SIZE="10">gcc -O2 -MMD -Wall -Werror -c  →  build/obj-*/**/*.o<BR/>g++ 链接 (因为有 disasm.cc)</FONT>>];
+  binary  [label=<<B>build/riscv32-nemu-interpreter</B>>, fillcolor="#0f172a", fontcolor="white", color="#0f172a"];
+
+  run [label=<<B>make run</B>  (scripts/native.mk)<BR/><FONT POINT-SIZE="10">$(BINARY) --log=build/nemu-log.txt [--diff=REF.so] $(IMG)</FONT>>, fillcolor="#fef9c3", color="#ca8a04"];
+  am  [label=<<B>AM: make ARCH=riscv32-nemu run</B><BR/><FONT POINT-SIZE="10">先编出 IMG=xxx.bin，再调用 nemu 的 make run</FONT>>, fillcolor="#fef9c3", color="#ca8a04"];
+
+  menuconfig -> dotconfig;
+  dotconfig -> autoconf [label=" syncconfig"];
+  dotconfig -> autoconf_mk;
+  autoconf_mk -> makefile [label=" GUEST_ISA / ENGINE / CC"];
+  makefile -> fl_src; makefile -> fl_isa; makefile -> fl_engine; makefile -> fl_dev; makefile -> fl_utils;
+  fl_src -> buildmk; fl_isa -> buildmk; fl_engine -> buildmk; fl_dev -> buildmk; fl_utils -> buildmk;
+  autoconf -> buildmk [style=dashed, color="#ea580c", label=" #include <common.h>", fontcolor="#ea580c"];
+  buildmk -> binary;
+  am -> run [label=" IMG=…/xxx.bin"];
+  binary -> run;
+}

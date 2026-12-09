@@ -1,5 +1,7 @@
 # NEMU
 
+> 中文架构文档（模块划分、启动 / 执行 / 访存 / 设备 / DiffTest 流程、完整函数调用图与函数索引）：[docs/README.md](docs/README.md)
+
 NEMU(NJU Emulator) is a simple but complete full-system emulator designed for teaching purpose.
 Currently it supports x86, mips32, riscv32 and riscv64.
 To build programs run above NEMU, refer to the [AM project](https://github.com/NJU-ProjectN/abstract-machine).
