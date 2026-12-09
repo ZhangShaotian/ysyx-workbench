@@ -45,6 +45,16 @@ menuconfig: $(MCONF) $(CONF) $(FIXDEP)
 	$(Q)$(MCONF) $(Kconfig)
 	$(Q)$(CONF) $(silent) --syncconfig $(Kconfig)
 
+# .config is tracked by git, but the files the build actually reads
+# (include/config/auto.conf, include/generated/autoconf.h) are generated and
+# ignored. Regenerate them whenever .config is newer, e.g. after `git pull`
+# brought a changed .config or on a fresh clone. Make re-reads the included
+# auto.conf after this rule runs.
+ifneq ($(wildcard $(NEMU_HOME)/.config),)
+$(NEMU_HOME)/include/config/auto.conf: $(NEMU_HOME)/.config | $(CONF) $(FIXDEP)
+	$(Q)$(CONF) $(silent) --syncconfig $(Kconfig)
+endif
+
 savedefconfig: $(CONF)
 	$(Q)$< $(silent) --$@=configs/defconfig $(Kconfig)
 

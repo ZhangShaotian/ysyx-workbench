@@ -12,3 +12,4 @@ include/config
 include/generated
 !/docs/**
 !/scripts/*.py
+!/.config
