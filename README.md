@@ -8,6 +8,8 @@ bash init.sh subproject-name
 
 [lecture note]: https://ysyx.oscc.cc/docs/
 
+> **不知道在哪个目录运行什么？** 见 [运行指南](docs/README.md)：每类测试的目录、命令、预期结果和常见报错。
+
 ## NPC 处理器仿真
 
 通过 `MODULENAME` 选择处理器，通过 `HEX` 选择运行时加载的程序：
