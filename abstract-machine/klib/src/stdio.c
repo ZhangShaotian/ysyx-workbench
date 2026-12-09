@@ -5,8 +5,55 @@
 
 #if !defined(__ISA_NATIVE__) || defined(__NATIVE_USE_KLIB__)
 
+/*
+ * 最简版 printf：只支持 %d 和 %s，正好满足 am-kernels/tests/alu-tests 生成的测试程序
+ *   printf("line %d: %s: %d  %s  %d  ==  %d =>  %s (%d)\n", ...);
+ * 返回输出的字符数。
+ */
 int printf(const char *fmt, ...) {
-  panic("Not implemented");
+  va_list ap;
+  va_start(ap, fmt);      // 让 ap 指向 fmt 后面的第一个可变参数
+  int cnt = 0;            // 已输出的字符数
+
+  for (; *fmt != '\0'; fmt++) {
+    if (*fmt != '%') {    // 普通字符：原样输出
+      putch(*fmt);
+      cnt++;
+      continue;
+    }
+
+    fmt++;                // 跳过 '%'，看它后面的字母
+    if (*fmt == 's') {    // %s：逐个输出字符串，直到 '\0'
+      const char *s = va_arg(ap, const char *);
+      while (*s != '\0') {
+        putch(*s++);
+        cnt++;
+      }
+    } else if (*fmt == 'd') {   // %d：有符号十进制
+      int v = va_arg(ap, int);
+      unsigned int u = v;
+      if (v < 0) {        // 负数：先输出 '-'，再输出绝对值
+        putch('-');
+        cnt++;
+        u = -u;           // 在无符号数上取负，0x80000000 也不会溢出
+      }
+      char buf[10];       // 32 位数最多 10 位十进制
+      int len = 0;
+      do {                // 从个位开始取，逆序存进 buf；do-while 保证 0 也输出一位
+        buf[len++] = '0' + u % 10;
+        u /= 10;
+      } while (u != 0);
+      while (len > 0) {   // 倒着输出，变回正常顺序
+        putch(buf[--len]);
+        cnt++;
+      }
+    } else {
+      break;              // 其他格式（包括格式串以 '%' 结尾）不支持，停止输出
+    }
+  }
+
+  va_end(ap);             // 与 va_start 成对出现
+  return cnt;
 }
 
 int vsprintf(char *out, const char *fmt, va_list ap) {
